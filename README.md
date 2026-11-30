@@ -1,11 +1,9 @@
 # SO101 Surgical Sim: Robotic-Assisted Hand Incision in Simulation
 
-Course project for **ROB-GY 6323, Reinforcement Learning and Optimal Control for Autonomous Systems I** (NYU Tandon).
-
 An SO-101 robot arm holding a scalpel performs a shallow incision along a predefined path on a simulated human hand. The project compares two ways of controlling the arm for this task:
 
 - **Reinforcement learning:** Proximal Policy Optimization (PPO), trained with Isaac Lab.
-- **Optimal control:** Model Predictive Control (MPC), formulated with CasADi. Model Predictive Contouring Control (MPCC) is under consideration.
+- **Optimal control:** Model Predictive Contouring Control (MPCC), formulated with CasADi.
 
 Both controllers have to follow the incision path while respecting limits on penetration depth, scalpel speed and joint range. The project is simulation-only. It uses simplified tissue mechanics and a mathematical cutting model, with no real tissue tearing or mesh splitting.
 
@@ -241,7 +239,7 @@ cd SO101_Surgical_Sim
   - that the arm behaves as expected on Play;
   - that the scalpel can reach the hand.
 
-**Not started:** trajectory generation, the cutting and depth model, the MPC controller, the Isaac Lab / PPO environment, and the evaluation.
+**Not started:** trajectory generation, the cutting and depth model, the MPCC controller, the Isaac Lab / PPO environment, and the evaluation.
 
 ---
 
@@ -251,7 +249,7 @@ cd SO101_Surgical_Sim
 2. **Define the tool.** Either add a blade to the scalpel or confirm `tool_tip` as the cutting point used by both controllers.
 3. **Generate incision paths in `HandFrame`.** Write a parametrized path generator (shape, size, position on the hand, depth profile) that projects onto the hand surface. Show the path in the scene.
 4. **Build the cutting model:** track incision progress from contact, depth and speed conditions.
-5. **MPC controller:** implement trajectory tracking with depth, speed and joint-limit constraints (CasADi). MPCC is a candidate formulation.
+5. **MPCC controller:** implement trajectory tracking with depth, speed and joint-limit constraints (CasADi).
 6. **PPO:** install Isaac Lab and wrap the scene as an RL environment with the same path, constraints and reward terms.
 7. **Evaluation:** compare tracking error, constraint violations, incision completion, task time, and robustness to tissue stiffness and to hand/robot placement.
 
