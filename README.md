@@ -1,11 +1,6 @@
 # SO101 Surgical Sim: Robotic-Assisted Hand Incision in Simulation
 
-An SO-101 robot arm holding a scalpel performs a shallow incision along a predefined path on a simulated human hand. The project compares two ways of controlling the arm for this task:
-
-- **Reinforcement learning:** Proximal Policy Optimization (PPO), trained with Isaac Lab.
-- **Optimal control:** Model Predictive Contouring Control (MPCC), formulated with CasADi.
-
-Both controllers have to follow the incision path while respecting limits on penetration depth, scalpel speed and joint range. The project is simulation-only. It uses simplified tissue mechanics and a mathematical cutting model, with no real tissue tearing or mesh splitting.
+An SO-101 arm in Isaac Sim 6.2 follows a contour drawn with the mouse on a simulated hand. The current prototype fits the stroke in the hand's coordinate frame and uses a moving-reference Model Predictive Contouring Control (MR-MPCC) variant to guide the scalpel. It monitors simulated penetration depth at the tool tip and across the scalpel mesh. Cutting, tissue removal, and the planned Isaac Lab / PPO comparison remain future work.
 
 ![Scene layout](docs/figures/scene_layout.png)
 
@@ -16,7 +11,8 @@ Both controllers have to follow the incision path while respecting limits on pen
 ```
 SO101_Surgical_Sim/
 ├── so101_surgical_sim.usd        # The scene: robot, table, hand, scalpel, floor, light
-├── surface_path.npy              # 120-point elliptical incision path (see "Current status")
+├── surface_path.npy              # Legacy ellipse in an older world frame
+├── surface_path.json             # Latest editor export with raw drag samples
 ├── assets/
 │   ├── hand/
 │   │   ├── hand_base_mesh.usd    # Hand model used in the scene
@@ -28,8 +24,11 @@ SO101_Surgical_Sim/
 │   ├── Hand.usd                  # Second, low-poly hand model (not used in the scene)
 │   └── Hand.obj                  # Its source mesh
 ├── util/
-│   ├── scene_report.py           # Run inside Isaac Sim: prints and saves world-space positions of everything
-│   └── clean_scene.py            # Script that produced the current scene layout (kept for reference)
+│   ├── surface_path_editor.py    # Drag, preview, simplify, and export a contour
+│   ├── run_mpcc_in_isaac.py       # Script Editor entry point for the controller
+│   ├── mpcc_data/                # Validated reference and matching joint warm start
+│   └── …                         # Controller, geometry, kinematics, and validation utilities
+├── References/                   # MR-MPCC paper and related literature
 └── docs/
     ├── SIMULATION.md             # Detailed description of the scene, assets and coordinate frames
     └── figures/                  # Figures used in the docs
@@ -218,40 +217,109 @@ cd SO101_Surgical_Sim
 
 ---
 
-## Current status
+## Draw a path on the hand
 
-**Working:**
-- The scene is assembled in Isaac Sim 6.2. The SO-101 arm is fixed on a table, the hand rests on the tabletop in front of it, and the scalpel is held in the gripper.
-- Coordinate frames are consistent:
-  - the **world frame is the robot base frame** (z up, metres);
-  - the tabletop is at z = 0.030;
-  - the hand has its own frame, `HandFrame`;
-  - the scalpel's tip is marked by `tool_tip`.
-- `util/scene_report.py` reports where everything is, as Isaac Sim sees it.
+1. Open `so101_surgical_sim.usd` and frame the hand in the viewport. You can draw with physics stopped.
+2. Go to **Window → Script Editor → File → Open**, open [`util/surface_path_editor.py`](util/surface_path_editor.py), and click **Run**.
+3. Enable drawing, then hold the left mouse button and drag across the visible hand. A live stroke follows the sampled surface. On release, orange markers show the points kept by Douglas–Peucker. The **Simplify tolerance** is in millimetres. Use **Re-simplify** to change it without redrawing, or **Undo** to restore the previous stroke.
+4. Click **Close loop**, then **Save / Export JSON**. Pick a new filename for each drawing you want to keep. The v2 JSON stores `raw_points`, the ordered drag samples, and `points`, the reduced set of anchors. Both are XYZ in metres in `/World/HandFrame`. The preview follows the hand when that frame moves.
 
-**Known limitations:**
-- **The scalpel has no blade.** Only its handle is shown, and `tool_tip` marks the handle's far end.
-- **The hand is a single rigid visual mesh.** It has no collision and no skin or tissue layers, so cutting has to be modelled geometrically.
-- **The hand touches the table only at its thumb tip.** The palm sits about 5 mm above the tabletop and the fingers about 17 mm above.
-- **`surface_path.npy` doesn't line up with the hand in the current scene.** It is expressed in an older world frame and needs to be regenerated in `HandFrame`.
-- **Still to confirm in Isaac Sim:**
-  - that the visible table lines up with its physics box;
-  - that the arm behaves as expected on Play;
-  - that the scalpel can reach the hand.
+The editor previews a polyline. [`util/contour_reference.py`](util/contour_reference.py) builds a periodic cubic spline from the saved anchors for the controller. For the bundled ellipse, we sampled the full stroke more densely, projected those samples onto the hand mesh, and fit the spline through the projected anchors. A separate stroke-fidelity check measures how far the spline departs from the full drawing in either direction.
 
-**Not started:** trajectory generation, the cutting and depth model, the MPCC controller, the Isaac Lab / PPO environment, and the evaluation.
+## Run MR-MPCC in Isaac Sim
 
----
+Use the bundled ellipse for the first run. The runner loads [the fitted reference](util/mpcc_data/surface_path_drag_refit.json) and [the depth-checked joint warm start](util/mpcc_data/contour_drag_clearance_seed.csv) from `util/mpcc_data/`.
+
+1. Open the saved `so101_surgical_sim.usd` from this checkout. Wait for the robot and table payloads to load. For the bundled test, keep the hand in its saved pose and use **CPU PhysX at 60 Hz**. The display can still use RTX.
+2. Press **Play**. In **Window → Script Editor → File → Open**, open [`util/run_mpcc_in_isaac.py`](util/run_mpcc_in_isaac.py). Select that tab and click **Run** once. The runner waits for physics and attaches to the active USD stage. It loads the optimizer module automatically.
+3. The runner sets the simulated arm directly to the first joint pose and gives the drives nine simulation seconds to settle. Watch the Script Editor output for progress. The default lap takes about 30 simulation seconds and pauses automatically on completion. Use **Stop** to end the run early and save the log.
+4. Read the CSV path printed in Script Editor. Logs are written to `so101_mpcc_runs/` in the OS temporary directory. The CSV records progress, tip tracking error, signed tip distance in millimetres, the full-mesh depth verdict, and solve time. Negative signed distance means the tip is inside the hand.
+
+The editable settings at the top of the runner include `ENABLE_DEPTH_CAP`, `MAX_DEPTH_MM` (default **0.0944 mm**), and `LAP_SECONDS` (default **30**). Keep those defaults when reproducing the baseline. If Isaac Sim still has an older copy of the runner open, reopen the file from disk.
+
+### Run with a different user-drawn path
+
+The current runner accepts a **matched pair** consisting of a closed spline-input JSON and a closed joint warm-start CSV for that spline and hand placement. Preparing a new pair is currently manual.
+
+1. Draw, close, and export a new stroke as described above. Keep the original v2 JSON so the fidelity check has the full stroke.
+2. Fit a periodic spline using the drawn anchors. Check its two-way deviation from the raw stroke and check its signed distance to the hand. If it misses the stroke or dips too deep, add surface samples in the affected spans and refit. For the bundled ellipse, we obtained those extra samples by projecting a denser sampling of the raw polyline to its nearest points on the hand mesh. The repository includes the spline loader and checkers. That mesh-guided refit is still a separate preparation step.
+3. Generate a joint warm start for the fitted contour with `check_contour_reachability.py --csv`. This initial IK checks tip reachability, continuity, and joint limits. Check the **whole scalpel mesh** for the new joint trajectory and adjust the posture wherever the tip fits but the tool body exceeds the cap. The bundled warm start includes that extra clearance work. The reachability CLI alone does not do it.
+4. Put the fitted JSON and validated warm-start CSV in `util/mpcc_data/`. In your runner tab, change the two filenames in `ContourReference.from_json(...)` and `load_joint_seed(...)` to the new pair. Keep the bundled pair for regression tests. The JSON needs closed hand-local points in metres. The CSV uses the same header as the bundled seed, five joint angles in radians, and progress from 0 to 1 with identical first and last joint angles.
+5. Run the controller in the same hand placement used to generate the seed. The runner checks that the seed's starting tip pose matches the contour. For a relocated hand, regenerate and validate the starting pose and warm start before running this draft.
+
+### Run the offline checks
+
+Run the following commands from the repository root in a Python environment with NumPy, SciPy, and OpenUSD (`pxr`). Isaac Sim's Python can be used when its USD modules are on the Python path. The quick import check below confirms that the terminal environment can run these tools. Replace the contour and stroke filenames to test another drawing.
+
+```bash
+python -c "import numpy, scipy; from pxr import Usd"
+python util/contour_reference.py util/mpcc_data/surface_path_drag_refit.json
+python util/check_stroke_fidelity.py surface_path.json --spline util/mpcc_data/surface_path_drag_refit.json
+python util/check_contour_surface.py so101_surgical_sim.usd util/mpcc_data/surface_path_drag_refit.json
+python util/hand_signed_distance.py so101_surgical_sim.usd util/mpcc_data/surface_path_drag_refit.json --max-depth-mm 0.0944
+python util/check_contour_reachability.py so101_surgical_sim.usd util/mpcc_data/surface_path_drag_refit.json --csv candidate_ik.csv
+```
+
+If the reachability tool's USD resolver cannot load the remote SO-101 payload, pass `--robot-payload /path/to/so101_new_calib.usd` with the matching NVIDIA configuration layers alongside it. `candidate_ik.csv` is a position-only candidate, so keep it separate from the bundled clearance-checked seed.
+
+The FK validator runs separately in Kit with PhysX. In a Linux standalone Isaac Sim installation, set the following two paths and run:
+
+```bash
+ISAAC_ROOT=/path/to/isaacsim-6.2.0
+REPO_ROOT=/path/to/SO101_Surgical_Sim
+"$ISAAC_ROOT/kit/kit" "$REPO_ROOT/util/so101_fk_validation.kit" \
+  --ext-folder "$ISAAC_ROOT/exts" --ext-folder "$ISAAC_ROOT/extscache" \
+  --ext-folder "$ISAAC_ROOT/kit/extsPhysics" --ext-folder "$ISAAC_ROOT/kit/extscore" \
+  --ext-folder "$ISAAC_ROOT/kit/exts" --no-window \
+  --exec "$REPO_ROOT/util/validate_so101_kinematics.py $REPO_ROOT/so101_surgical_sim.usd"
+```
+
+The validator opens a separate stage, sets test joint states, and compares predicted tool-tip positions with poses derived from PhysX link transforms. It requires the robot payload to resolve.
+
+## How the controller works
+
+The controller adapts the paper's moving-reference idea by defining the contour in the hand frame and evaluating tracking errors there. The paper uses a task-space optimizer that commands Cartesian twist, followed by a joint-space QP. Our five-joint variant optimizes the arm joints directly using the scene's forward kinematics. It has no prescribed orientation trajectory. The depth constraints and a small posture cost toward the validated IK branch guide the optimizer's choice of posture. [MR-MPCC for Robotic Manipulator Tracking under Moving Reference Frames](References/MR-MPCC%20for%20Robotic%20Manipulator%20Tracking%20under%20Moving%20Reference%20Frames.pdf)
+
+- **State and inputs.** The state is five joint angles and a virtual progress value \(s\), with one lap running from 0 to 1. The control inputs are joint-position increments and forward progress increments. The implementation optimizes future states and bounds their differences, which gives those increments.
+- **Cost.** Penalize contour error perpendicular to the local path tangent, lag error along it, and joint motion. Reward forward progress. The runner reads measured joint positions and refreshes the `HandFrame` transform before each solve, holding that transform fixed across the prediction horizon.
+- **Depth.** The signed distance field returns positive distances outside the hand and negative distances inside. The optional cap requires \(\phi_H(p) \ge -d_{\max}\). The solver uses local SDF linearizations at the tip and selected scalpel points. A separate conservative check uses the full scalpel mesh at the first planned target and at every recorded physics step during the lap. The **0.0944 mm** default is based on reported mean epidermal thickness on the back of the hand and serves as a simulation parameter. [Epidermal thickness reference, Table 2](https://refubium.fu-berlin.de/bitstream/handle/fub188/47054/2022_Lintzeri_etal.pdf?isAllowed=y&sequence=1#page=4)
+- **Execution.** SciPy SLSQP replans every six physics steps (10 Hz at 60 Hz physics), over a four-step horizon. The runner executes the first interval and uses joint feedback and velocity targets at 60 Hz. It pauses on a failed solve, lack of forward progress, or a failed depth check with the cap enabled.
+
+## Validation so far
+
+| Check | Result for the stationary-hand baseline |
+|---|---|
+| Stroke fidelity | The drag export has 120 raw samples and 32 reduced points. The spline through the reduced points deviated by about 1.79 mm. The 164-anchor mesh-guided refit bounded two-way deviation by 0.0782 mm against a 0.25 mm tolerance. |
+| Reference depth | The refitted spline's inward depth was bounded by 0.0135 mm. Stroke-fidelity tolerance and inward depth are separate checks. |
+| SDF and forward kinematics | The welded hand mesh was closed and consistently oriented. SDF signs matched an independent ray test at 240 of 240 points. Forward kinematics agreed with PhysX within 0.000131 mm across 13 joint configurations. |
+| Kinematic tool clearance | A posture-adjusted joint loop stayed within all five joint limits and passed the full-scalpel depth check between waypoints. The first position-only solution exceeded the cap on the scalpel body. |
+| PhysX drive replay | Position-target-only laps exceeded the cap at 10, 30, and 90 seconds per lap. With feedback and velocity targets, the 30- and 90-second replays passed at every recorded step. The corrected 10-second replay passed at the tip and exceeded the cap on the scalpel mesh. |
+| MR-MPCC in the GUI | A complete 30-second lap passed the full-scalpel check at all 1,801 recorded poses. Peak measured inward tip depth was 0.0138 mm. The body is logged as a pass/fail verdict. |
+
+The current tool USD shows the scalpel handle, with `tool_tip` marking its far end. The rigid hand mesh has no tissue layers or cutting model. The live run verified tracking during the recorded lap with the hand fixed. The approach, settling phase, motion between recorded physics steps, and tracking during hand motion still need validation.
+
+## Utility files
+
+| File | Purpose and how to use it |
+|---|---|
+| [`surface_path_editor.py`](util/surface_path_editor.py) | Run in Script Editor to draw, preview, simplify, save, and load hand-local contours. |
+| [`contour_reference.py`](util/contour_reference.py) | Loads closed JSON anchors as a periodic cubic spline with position and tangent queries. Run from the terminal to inspect a reference. |
+| [`check_stroke_fidelity.py`](util/check_stroke_fidelity.py) | Terminal check for two-way deviation between the full drag and a fitted spline. |
+| [`check_contour_surface.py`](util/check_contour_surface.py) | Terminal check for unsigned distance from the spline to the hand. Also provides triangle mesh loading and nearest-surface queries. |
+| [`hand_signed_distance.py`](util/hand_signed_distance.py) | Builds the hand-local SDF and exposes distance and gradient queries. Run from the terminal to check a reference against a depth cap. |
+| [`so101_kinematics.py`](util/so101_kinematics.py) | Imported by the controller and checkers. Reads the five revolute joints and tool tip from USD and computes forward kinematics and the position Jacobian. |
+| [`validate_so101_kinematics.py`](util/validate_so101_kinematics.py) and [`so101_fk_validation.kit`](util/so101_fk_validation.kit) | Run together with the Kit command above to compare forward kinematics with PhysX. |
+| [`check_contour_reachability.py`](util/check_contour_reachability.py) | Terminal tool for position-only IK around the loop, joint-limit checks, and exporting a candidate warm-start CSV. |
+| [`scalpel_depth.py`](util/scalpel_depth.py) | Imported by the runner to load the active scalpel mesh and check its depth against the hand. |
+| [`so101_mpcc.py`](util/so101_mpcc.py) | Imported by the runner. Solves for bounded joint and progress increments from the measured state. |
+| [`run_mpcc_in_isaac.py`](util/run_mpcc_in_isaac.py) | The Script Editor entry point. Connects the solver, reference, drive feedback, and depth monitor to Isaac Sim physics and logs the run. |
+| [`scene_report.py`](util/scene_report.py) and [`clean_scene.py`](util/clean_scene.py) | Existing scene tools. Run the reporter in Script Editor to inspect placement. The cleanup utility creates a separate USD from an input and output path. |
 
 ## Next steps
 
-1. **Check the scene in Isaac Sim.** Run `util/scene_report.py` and compare against [docs/SIMULATION.md](docs/SIMULATION.md#checking-the-scene). Press Play and move the joints to confirm the scalpel can reach the incision area on the hand.
-2. **Define the tool.** Either add a blade to the scalpel or confirm `tool_tip` as the cutting point used by both controllers.
-3. **Generate incision paths in `HandFrame`.** Write a parametrized path generator (shape, size, position on the hand, depth profile) that projects onto the hand surface. Show the path in the scene.
-4. **Build the cutting model:** track incision progress from contact, depth and speed conditions.
-5. **MPCC controller:** implement trajectory tracking with depth, speed and joint-limit constraints (CasADi).
-6. **PPO:** install Isaac Lab and wrap the scene as an RL environment with the same path, constraints and reward terms.
-7. **Evaluation:** compare tracking error, constraint violations, incision completion, task time, and robustness to tissue stiffness and to hand/robot placement.
+1. **Add the approach to the hand.** Plan and execute the lowering motion from a defined start pose to the contour using the current `HandFrame`. Recompute the approach as the hand placement changes, check reachability, and monitor arm and tool clearance from the first movement through contact.
+2. **Simulate excision of a 3D target.** Add a predefined mole or tumor volume to the hand so the user can trace its visible perimeter. Extend the task model and controller to plan and verify removal of the simulated target volume, including the geometry below the visible perimeter. Define a completion test for removal of the full target and track what material outside the target is affected.
+3. **Make new drawings runnable end to end.** Connect drag export, mesh-guided spline refitting, fidelity and depth checks, and clearance-aware IK warm-start generation. Let the runner accept a new contour directly without manually replacing the JSON and CSV.
 
 ---
 
