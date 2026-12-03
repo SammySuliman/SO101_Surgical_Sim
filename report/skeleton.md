@@ -54,9 +54,15 @@ Max 4 IEEE pages. Page budget in brackets. `TODO` = waiting on someone/something
   - Setup: 256 envs, 300 iterations (~18 min, ~2,700 env-steps/s) on an RTX 3080 12 GB. 4,096 envs ran out of GPU memory; 1,024 ran but at 34 s/iteration (memory spilling).
   - Result: mean reward stays ≈ 0 (−0.02 to 0.08). Underneath: key-press success 0 % at iter 100 → 2.6 % at iter 300; 54 % of episodes end on excessive contact; episode length peaks ~150 steps then falls to ~93 as the arm starts reaching the keys.
   - Lesson for our design: success-only reward → first successes only after ~250 iterations (task is tuned for 15,000) → motivates per-segment progress reward + dense depth/lateral shaping.
-- Pipeline check 2 — PPO on `Isaac-Reach-Franka` (dense tip-tracking reward), 2,048 envs, 500 iterations. TODO: fill in from `report_figures/reach_franka_reward.png` (final position error).
+- Pipeline check 2 — PPO on `Isaac-Reach-Franka` (dense tip-tracking reward), 2,048 envs, 500 iterations, 8 min 51 s. **Fig: `report_figures/reach_franka_reward.png`.**
+  - Mean reward −3.2 (iter ~15) → +0.26, plateau after ~300 iterations; tip position error 0.30 m → 0.05 m.
+  - By the end 100 % of episodes terminate on success; episode length falls from ~360 to ~8 steps (target reached almost immediately).
+  - Contrast with check 1: same PPO + framework, dense distance-based reward learns in minutes → supports dense shaping for stage A.
+- Note: the keyboard task's own config says PhysX is "extremely slow" for it and trains on Newton/MJWarp; we used PhysX for both checks.
 - OC baseline (MR-MPCC): 30 s lap completed; peak tip depth 0.0138 mm; full-scalpel depth check passed at all 1,801 steps. TODO: OC pair's figure + solve time.
-- Stage A: designed, training in progress.
+- Stage A: implemented as `IsaacContrib-Incision-StageA-SO101` (`rl/so101_incision/`); overnight run in progress (2,048 envs). TODO: fill in overnight curve.
+  - Frame check: warm-start joints put the Isaac Lab tip 2.03 mm from the 2 mm-lifted path and −0.03 mm from the skin on average → robot base, joint zeros and tool-tip offset agree with the repo's model.
+  - 30-iteration trial (512 envs, 17 s of training): mean reward −1.4 → +1.1; below-skin terminations 72 % → 9 %; episode length 13 → 483 / 500 steps. Policy first learned to hover, not progress → progress reward weight raised 0.2 → 1.0 for the overnight run.
 - Evaluation protocol (shared with OC): log progress, tip tracking error, signed tip distance (mm), depth verdict, solve/inference time per step.
 - Planned metrics: lap completion rate, RMS lateral error, % time in depth band, max depth, lap time, compute per step.
 
