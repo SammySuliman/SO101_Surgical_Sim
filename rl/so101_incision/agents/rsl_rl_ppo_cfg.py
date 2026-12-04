@@ -30,3 +30,9 @@ class StageAPPORunnerCfg(RslRlOnPolicyRunnerCfg):
         desired_kl=0.01,
         max_grad_norm=1.0,
     )
+
+
+@configclass
+class StageBPPORunnerCfg(StageAPPORunnerCfg):
+    experiment_name = "so101_incision_stage_b"
+    clip_actions = 1.0  # policy output clipped to [-1, 1] before the 0.005 rad action scale

@@ -1,4 +1,4 @@
-# RL stage A (Isaac Lab)
+# RL stages A and B (Isaac Lab)
 
 Stage A of the RL curriculum: the SO-101 scalpel tip traces the incision contour **2 mm above the skin**, with no contact. Training uses PPO (RSL-RL) with Isaac Lab 3.0 and PhysX.
 
@@ -31,4 +31,22 @@ To check the frames, set `STAGE_A_DEBUG=1`. The first steps then print the tip's
   - −20 when an episode fails
 - **Termination:** the tip is more than 15 mm off the path, the tip is more than 1 mm below the skin, or the 10 s episode ends.
 - **Reset:** joint angles from `contour_drag_clearance_seed.csv` at a random point on the contour. These angles put the tip **on** the skin: in Isaac Lab the measured height was −0.03 mm on average and the distance to the 2 mm path was 2.03 mm. So the frames match the repo, and the policy has to lift to 2 mm first.
-- **Not yet included:** depth control, the hand mesh in the scene, and stages B–E.
+- **Not yet included:** the hand mesh in the scene, and stages C–E.
+
+## Stage B
+
+Task `IsaacContrib-Incision-StageB-SO101` (`so101_incision/stage_b_env_cfg.py`) reuses stage A and changes:
+
+- **Target path:** the middle of `DEPTH_BAND` below the skin (default 0.5–1.5 mm, so 1 mm deep), instead of 2 mm above it. Depth is still geometric: the distance to the skin along its normal, with no hand collision.
+- **Speed cap:** progress is measured continuously along the path and rewarded as a fraction of `TARGET_SPEED` (7.5 mm/s), capped at 1. Going faster costs −0.5 × (speed / target − 1)². The policy also observes its speed / target.
+- **Depth:** −0.5 × (mm outside the band)². Deeper than the band + 1 mm ends the episode (−20).
+- **Actions:** clipped to [−1, 1] (`clip_actions` in the agent config); action-rate penalty −0.05 (stage A: −0.01).
+- **Episode:** 15 s, so one 91.6 mm lap fits at the target speed (~12 s).
+
+Train (from the IsaacLab folder, after copying `so101_incision/` again):
+
+```
+uv run --extra isaacsim isaaclab train --rl_library rsl_rl --task IsaacContrib-Incision-StageB-SO101 --num_envs 2048 physics=isaacsim_physx
+```
+
+Open question: the depth band. The RL plan says 0.5–1.5 mm; the repo's MPCC cap is 0.0944 mm (one epidermis layer). Change `DEPTH_BAND` once it is agreed with the OC pair.

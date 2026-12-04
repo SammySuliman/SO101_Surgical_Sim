@@ -28,8 +28,11 @@ def _st(env) -> SimpleNamespace:
         dev = env.device
         t = lambda k: torch.tensor(data[k], dtype=torch.float32, device=dev)  # noqa: E731
         robot = env.scene["robot"]
+        # stage A uses the stored 2 mm-lifted target; later stages set env.cfg.path_lift [m along the normal]
+        lift = getattr(env.cfg, "path_lift", None)
+        target = t("target") if lift is None else t("surface") + lift * t("normal")
         st = SimpleNamespace(
-            target=t("target"), surface=t("surface"), normal=t("normal"), joints=t("joints"),
+            target=target, surface=t("surface"), normal=t("normal"), joints=t("joints"),
             body=robot.find_bodies("gripper(_link)?")[0][0],
             arm=robot.find_joints(["shoulder_pan", "shoulder_lift", "elbow_flex", "wrist_flex", "wrist_roll"],
                                   preserve_order=True)[0],
@@ -41,9 +44,15 @@ def _st(env) -> SimpleNamespace:
             dist=torch.zeros(env.num_envs, device=dev),
             height=torch.full((env.num_envs,), 0.002, device=dev),
             laps=torch.zeros(env.num_envs, device=dev),
+            s=torch.zeros(env.num_envs, device=dev),  # continuous progress [path indices]
+            fdelta=torch.zeros(env.num_envs, device=dev),  # continuous progress this step [path indices]
             step=-1,
         )
         st.n = len(st.target)
+        seg = (st.target.roll(-1, 0) - st.target).norm(dim=-1)
+        st.ds = seg.mean().item()  # mean spacing between path points [m]
+        tangent = st.target.roll(-1, 0) - st.target.roll(1, 0)
+        st.tangent = tangent / tangent.norm(dim=-1, keepdim=True)
         env._stage_a = st
     return st
 
@@ -69,6 +78,10 @@ def _update(env) -> SimpleNamespace:
     st.delta = (((new - st.idx + st.n // 2) % st.n) - st.n // 2).float()
     st.laps += st.delta / st.n
     st.idx, st.dist = new, dist
+    # continuous progress: nearest index plus the tip's offset along the local tangent
+    s_new = new.float() + (((tip - st.target[new]) * st.tangent[new]).sum(-1) / st.ds).clamp(-1.0, 1.0)
+    st.fdelta = ((s_new - st.s + st.n / 2) % st.n) - st.n / 2
+    st.s = s_new
     st.height = ((tip - st.surface[new]) * st.normal[new]).sum(-1)
     st.step = env.common_step_counter
     if os.environ.get("STAGE_A_DEBUG") and st.step < 5:
@@ -104,6 +117,8 @@ def reset_on_contour(env, env_ids: torch.Tensor):
     robot.set_joint_position_target_index(target=q, env_ids=env_ids)
     st.idx[env_ids] = idx
     st.delta[env_ids] = 0.0
+    st.s[env_ids] = idx.float()
+    st.fdelta[env_ids] = 0.0
     st.laps[env_ids] = 0.0
     st.dist[env_ids] = 0.0
     st.height[env_ids] = 0.002
@@ -127,7 +142,37 @@ def path_obs(env) -> torch.Tensor:
     )
 
 
+def speed_obs(env, speed: float) -> torch.Tensor:
+    """Progress speed as a fraction of the target speed (1 = on target)."""
+    st = _st(env)
+    return (st.fdelta / _cap(env, speed)).clamp(-5.0, 5.0).unsqueeze(-1)
+
+
 # --- rewards ---------------------------------------------------------------
+
+
+def _cap(env, speed: float) -> float:
+    """Path indices per control step at ``speed`` [m/s]."""
+    return speed * env.step_dt / _st(env).ds
+
+
+def progress_capped(env, speed: float, sigma: float) -> torch.Tensor:
+    """Progress as a fraction of the target speed, capped at 1, gated by distance to the path."""
+    st = _update(env)
+    return (st.fdelta / _cap(env, speed)).clamp(-1.0, 1.0) * torch.exp(-st.dist / sigma)
+
+
+def overspeed(env, speed: float) -> torch.Tensor:
+    """Squared excess over the target speed, in multiples of it (capped at 5x)."""
+    st = _update(env)
+    return (st.fdelta / _cap(env, speed) - 1.0).clamp(0.0, 5.0) ** 2
+
+
+def depth_band(env, lo: float, hi: float) -> torch.Tensor:
+    """Squared distance outside the depth band [lo, hi] metres below the skin, in mm^2."""
+    depth = -_update(env).height
+    return (1000 * (lo - depth).clamp(min=0.0)) ** 2 + (1000 * (depth - hi).clamp(min=0.0)) ** 2
+
 
 
 def progress(env, sigma: float) -> torch.Tensor:

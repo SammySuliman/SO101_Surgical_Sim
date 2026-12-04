@@ -4,11 +4,11 @@ For Claude Code (or a person) picking this up. Reader prefers ADHD mode: next ac
 
 ## Status 2026-12-04 (Linux lab PC)
 
-- Task 1 done: playback video works. Clip: `report_figures/videos/so101_incision_stage_a_play.mp4` (`STAGE_A_CAM=close`, 500 frames). In this scene the scalpel works next to the robot base, not at y = -0.21 m, so the `close` camera is a medium shot centred on the robot.
+- Task 1 done: playback video works. Clip: `report_figures/videos/so101_incision_stage_a_play.mp4` (`STAGE_A_CAM=close`, 500 frames). The `close` camera is a medium shot centred on the robot base (the first close-up, aimed at the hand position, cut the arm off).
 - Task 2 done: 16.83 and 16.63 laps per 10 s episode (~158 mm/s). `report/skeleton.md` updated.
 - Lab PC: Isaac Lab 3.1 at `~/IsaacLab` (renamed `isaaclab_physx` to `isaaclab_isaacsim`; the task imports both). Main disk is full, so before `uv run` set
   `export UV_CACHE_DIR=/media/weisslab1/dr1/caleb/uv-cache UV_PROJECT_ENVIRONMENT=/media/weisslab1/dr1/caleb/isaaclab-venv XDG_CACHE_HOME=/media/weisslab1/dr1/caleb/cache`
-- Next: task 3 (stage B).
+- Task 3 in progress: stage B written (`IsaacContrib-Incision-StageB-SO101`, see `rl/README.md`), not trained yet. Depth band is still the RL plan's 0.5-1.5 mm (`DEPTH_BAND` in `stage_b_env_cfg.py`); agree it with the OC pair.
 
 ## Where things are
 
