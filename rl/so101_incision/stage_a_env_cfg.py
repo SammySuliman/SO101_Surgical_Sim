@@ -127,7 +127,7 @@ class SO101IncisionStageAEnvCfg(ManagerBasedRLEnvCfg):
         from isaaclab_visualizers.kit import KitVisualizerCfg
 
         if os.environ.get("STAGE_A_CAM") == "close":
-            eye, lookat = (0.25, -0.45, 0.30), (0.0, -0.20, 0.05)  # HandFrame is at (0, -0.21, 0.03)
+            eye, lookat = (0.45, -0.45, 0.35), (0.0, 0.0, 0.08)  # medium shot centred on the robot
         else:
             eye, lookat = (1.5, -1.5, 1.2), (0.0, 0.0, 0.0)
         self.sim.visualizer_cfgs = [
