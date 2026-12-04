@@ -19,6 +19,7 @@ TIP_OFFSET = (-0.0022, -0.0007, -0.1498)  # scalpel tip in the gripper link fram
 WINDOW = range(-10, 31)  # progress search window [path indices, ~0.18 mm each]
 LOOKAHEAD = (5, 10, 20, 30, 40)  # observed path points ahead [indices]
 OBS_SCALE = 100.0  # metres -> centimetres for O(1) observations
+SPEED_EMA = 0.2  # smoothing of the per-step progress speed (~5 control steps = 0.1 s)
 
 
 def _st(env) -> SimpleNamespace:
@@ -46,6 +47,7 @@ def _st(env) -> SimpleNamespace:
             laps=torch.zeros(env.num_envs, device=dev),
             s=torch.zeros(env.num_envs, device=dev),  # continuous progress [path indices]
             fdelta=torch.zeros(env.num_envs, device=dev),  # continuous progress this step [path indices]
+            speed=torch.zeros(env.num_envs, device=dev),  # smoothed fdelta [path indices per step]
             step=-1,
         )
         st.n = len(st.target)
@@ -82,6 +84,7 @@ def _update(env) -> SimpleNamespace:
     s_new = new.float() + (((tip - st.target[new]) * st.tangent[new]).sum(-1) / st.ds).clamp(-1.0, 1.0)
     st.fdelta = ((s_new - st.s + st.n / 2) % st.n) - st.n / 2
     st.s = s_new
+    st.speed += SPEED_EMA * (st.fdelta - st.speed)
     st.height = ((tip - st.surface[new]) * st.normal[new]).sum(-1)
     st.step = env.common_step_counter
     if os.environ.get("STAGE_A_DEBUG") and st.step < 5:
@@ -119,6 +122,7 @@ def reset_on_contour(env, env_ids: torch.Tensor):
     st.delta[env_ids] = 0.0
     st.s[env_ids] = idx.float()
     st.fdelta[env_ids] = 0.0
+    st.speed[env_ids] = 0.0
     st.laps[env_ids] = 0.0
     st.dist[env_ids] = 0.0
     st.height[env_ids] = 0.002
@@ -143,9 +147,9 @@ def path_obs(env) -> torch.Tensor:
 
 
 def speed_obs(env, speed: float) -> torch.Tensor:
-    """Progress speed as a fraction of the target speed (1 = on target)."""
+    """Smoothed progress speed as a fraction of the target speed (1 = on target)."""
     st = _st(env)
-    return (st.fdelta / _cap(env, speed)).clamp(-5.0, 5.0).unsqueeze(-1)
+    return (st.speed / _cap(env, speed)).clamp(-5.0, 5.0).unsqueeze(-1)
 
 
 # --- rewards ---------------------------------------------------------------
@@ -157,15 +161,15 @@ def _cap(env, speed: float) -> float:
 
 
 def progress_capped(env, speed: float, sigma: float) -> torch.Tensor:
-    """Progress as a fraction of the target speed, capped at 1, gated by distance to the path."""
+    """Smoothed progress speed as a fraction of the target speed, capped at 1, gated by distance to the path."""
     st = _update(env)
-    return (st.fdelta / _cap(env, speed)).clamp(-1.0, 1.0) * torch.exp(-st.dist / sigma)
+    return (st.speed / _cap(env, speed)).clamp(-1.0, 1.0) * torch.exp(-st.dist / sigma)
 
 
-def overspeed(env, speed: float) -> torch.Tensor:
-    """Squared excess over the target speed, in multiples of it (capped at 5x)."""
+def overspeed(env, speed: float, slack: float = 1.0) -> torch.Tensor:
+    """Squared excess of the smoothed speed over ``slack`` x the target speed, in multiples of it (capped at 5)."""
     st = _update(env)
-    return (st.fdelta / _cap(env, speed) - 1.0).clamp(0.0, 5.0) ** 2
+    return (st.speed / _cap(env, speed) - slack).clamp(0.0, 5.0) ** 2
 
 
 def depth_band(env, lo: float, hi: float) -> torch.Tensor:

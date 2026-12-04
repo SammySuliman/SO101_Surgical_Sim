@@ -38,7 +38,8 @@ To check the frames, set `STAGE_A_DEBUG=1`. The first steps then print the tip's
 Task `IsaacContrib-Incision-StageB-SO101` (`so101_incision/stage_b_env_cfg.py`) reuses stage A and changes:
 
 - **Target path:** the middle of `DEPTH_BAND` below the skin (default 0.5–1.5 mm, so 1 mm deep), instead of 2 mm above it. Depth is still geometric: the distance to the skin along its normal, with no hand collision.
-- **Speed cap:** progress is measured continuously along the path and rewarded as a fraction of `TARGET_SPEED` (7.5 mm/s), capped at 1. Going faster costs −0.5 × (speed / target − 1)². The policy also observes its speed / target.
+- **Speed cap:** progress is measured continuously along the path, smoothed over ~0.1 s, and rewarded as a fraction of `TARGET_SPEED` (7.5 mm/s), capped at 1. Going faster than 1.5× the target costs −0.5 × (speed / target − 1.5)². The policy also observes its smoothed speed / target.
+- **First run (3,000 iterations, penalty starting at 1× the target, no smoothing):** no failures, tip ~0.07 mm from the path, inside the depth band, but steady at ~0.47× the target speed (0.6 laps per 15 s, ~3.6 mm/s). Noisy per-step speed made the penalty fire at the target, so the slack and smoothing were added.
 - **Depth:** −0.5 × (mm outside the band)². Deeper than the band + 1 mm ends the episode (−20).
 - **Actions:** clipped to [−1, 1] (`clip_actions` in the agent config); action-rate penalty −0.05 (stage A: −0.01).
 - **Episode:** 15 s, so one 91.6 mm lap fits at the target speed (~12 s).

@@ -2,7 +2,7 @@
 
 Changes from stage A:
 - target path is DEPTH_BAND's middle below the skin (instead of 2 mm above it)
-- progress is rewarded only up to TARGET_SPEED; faster is penalized
+- progress (speed smoothed over ~0.1 s) is rewarded only up to TARGET_SPEED; above 1.5x it is penalized
 - depth outside DEPTH_BAND is penalized; deeper than DEPTH_BAND[1] + 1 mm ends the episode
 - actions are clipped to [-1, 1] (agent config) and the action-rate penalty is 5x higher
 - 15 s episodes, so one full lap (91.6 mm) fits at the target speed
@@ -36,7 +36,8 @@ class StageBObservationsCfg(ObservationsCfg):
 @configclass
 class StageBRewardsCfg:
     progress = RewTerm(func=mdp.progress_capped, weight=1.0, params={"speed": TARGET_SPEED, "sigma": 0.003})
-    overspeed = RewTerm(func=mdp.overspeed, weight=-0.5, params={"speed": TARGET_SPEED})
+    # penalize only above 1.5x the target: a penalty right at the target made the first policy settle at ~0.5x
+    overspeed = RewTerm(func=mdp.overspeed, weight=-0.5, params={"speed": TARGET_SPEED, "slack": 1.5})
     tracking = RewTerm(func=mdp.tracking, weight=1.0, params={"sigma": 0.002})
     depth_band = RewTerm(func=mdp.depth_band, weight=-0.5, params={"lo": DEPTH_BAND[0], "hi": DEPTH_BAND[1]})
     action_rate = RewTerm(func=base_mdp.action_rate_l2, weight=-0.05)

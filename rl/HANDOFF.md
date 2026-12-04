@@ -8,7 +8,7 @@ For Claude Code (or a person) picking this up. Reader prefers ADHD mode: next ac
 - Task 2 done: 16.83 and 16.63 laps per 10 s episode (~158 mm/s). `report/skeleton.md` updated.
 - Lab PC: Isaac Lab 3.1 at `~/IsaacLab` (renamed `isaaclab_physx` to `isaaclab_isaacsim`; the task imports both). Main disk is full, so before `uv run` set
   `export UV_CACHE_DIR=/media/weisslab1/dr1/caleb/uv-cache UV_PROJECT_ENVIRONMENT=/media/weisslab1/dr1/caleb/isaaclab-venv XDG_CACHE_HOME=/media/weisslab1/dr1/caleb/cache`
-- Task 3 in progress: stage B written (`IsaacContrib-Incision-StageB-SO101`, see `rl/README.md`), not trained yet. Depth band is still the RL plan's 0.5-1.5 mm (`DEPTH_BAND` in `stage_b_env_cfg.py`); agree it with the OC pair.
+- Task 3 in progress: stage B (`IsaacContrib-Incision-StageB-SO101`, see `rl/README.md`). First 3,000-iteration run: safe and in band but ~0.47x the target speed; reward changed (speed smoothing, penalty above 1.5x); retrain. Depth band is still the RL plan's 0.5-1.5 mm (`DEPTH_BAND` in `stage_b_env_cfg.py`); agree it with the OC pair.
 
 ## Where things are
 
