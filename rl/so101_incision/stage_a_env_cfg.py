@@ -2,7 +2,10 @@
 
 import os
 
-from isaaclab_physx.physics import PhysxCfg
+try:  # Isaac Lab 3.1+ renamed isaaclab_physx to isaaclab_isaacsim
+    from isaaclab_isaacsim.physics import PhysxCfg
+except ImportError:
+    from isaaclab_physx.physics import PhysxCfg
 
 import isaaclab.envs.mdp as base_mdp
 import isaaclab.sim as sim_utils
