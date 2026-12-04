@@ -1,5 +1,7 @@
 """Stage A: SO-101 traces the incision contour 2 mm above the skin (no contact, no hand collision)."""
 
+import os
+
 from isaaclab_physx.physics import PhysxCfg
 
 import isaaclab.envs.mdp as base_mdp
@@ -33,6 +35,8 @@ class StageASceneCfg(InteractiveSceneCfg):
         spawn=replace(SO101_HIGH_PD_CFG.spawn, variants={"Robot": "robot", "Sensor": "sensors", "Physics": "physx"}),
     )
     light = AssetBaseCfg(prim_path="/World/light", spawn=sim_utils.DomeLightCfg(intensity=2000.0))
+    # visual reference only; added in play_mode so training physics stays unchanged
+    ground: AssetBaseCfg | None = None
 
 
 @configclass
@@ -107,4 +111,22 @@ class SO101IncisionStageAEnvCfg(ManagerBasedRLEnvCfg):
 
     def play_mode(self):
         super().play_mode()
-        self.scene.num_envs = 4
+        self.scene.num_envs = 1
+        # ground plane 5 mm below the robot base so the video has a visual reference
+        self.scene.ground = AssetBaseCfg(
+            prim_path="/World/ground",
+            spawn=sim_utils.GroundPlaneCfg(),
+            init_state=AssetBaseCfg.InitialStateCfg(pos=(0.0, 0.0, -0.005)),
+        )
+        # Video frames come from a headless Kit visualizer. Its eye/lookat are WORLD coordinates
+        # unless origin_type="env", and env 0 is not at the world origin when num_envs > 1.
+        # Set STAGE_A_CAM=close for the close-up of the hand once the far view shows the robot.
+        from isaaclab_visualizers.kit import KitVisualizerCfg
+
+        if os.environ.get("STAGE_A_CAM") == "close":
+            eye, lookat = (0.25, -0.45, 0.30), (0.0, -0.20, 0.05)  # HandFrame is at (0, -0.21, 0.03)
+        else:
+            eye, lookat = (1.5, -1.5, 1.2), (0.0, 0.0, 0.0)
+        self.sim.visualizer_cfgs = [
+            KitVisualizerCfg(headless=True, eye=eye, lookat=lookat, origin_type="env", origin_env_index=0)
+        ]

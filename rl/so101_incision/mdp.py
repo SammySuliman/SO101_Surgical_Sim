@@ -86,6 +86,16 @@ def reset_on_contour(env, env_ids: torch.Tensor):
     robot = env.scene["robot"]
     if isinstance(env_ids, slice):
         env_ids = torch.arange(env.num_envs, device=env.device)
+    if os.environ.get("STAGE_A_LAPS"):
+        # print laps of the episodes that just ended (skip the initial reset, where laps are 0)
+        done = st.laps[env_ids]
+        done = done[done != 0]
+        if len(done):
+            per_lap_mm = (st.target.roll(-1, 0) - st.target).norm(dim=-1).sum().item() * 1000
+            episode_s = env.max_episode_length * env.step_dt
+            for laps in done.tolist():
+                print(f"[STAGE_A_LAPS] laps {laps:.2f} = {laps * per_lap_mm:.0f} mm "
+                      f"(~{laps * per_lap_mm / episode_s:.1f} mm/s if the episode ran the full {episode_s:.0f} s)")
     idx = torch.randint(0, st.n, (len(env_ids),), device=env.device)
     q = robot.data.default_joint_pos.torch[env_ids].clone()
     q[:, st.arm] = st.joints[idx]

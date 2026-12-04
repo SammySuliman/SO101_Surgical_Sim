@@ -20,6 +20,9 @@ For Claude Code (or a person) picking this up. Reader prefers ADHD mode: next ac
 
 ## Open task 1: stage-A playback video is blank
 
+**Fix applied (untested, 2026-12-04):** `play_mode` now uses 1 env, adds a ground plane (play only, training unchanged), and records from a headless Kit visualizer with `origin_type="env"`, so the camera is placed relative to env 0 instead of the world origin. Default camera is far (`eye=(1.5, -1.5, 1.2)`). After the far view shows the robot, set `$env:STAGE_A_CAM = 'close'` and record again for the close-up of the hand.
+Likely cause of the blank video: the camera used world coordinates, but env 0 is not at the world origin with 4 envs, so it looked at empty space.
+
 The play run finished (exit 0) and wrote `logs/rsl_rl/so101_incision_stage_a/<run>/videos/play/clip_model_14999_0000.mp4`, but **all 500 frames are one flat light-blue colour (RGB 175, 209, 225)**. The camera sees nothing.
 
 Facts:
@@ -41,6 +44,8 @@ uv run --no-project --with imageio --with av python -c "import imageio.v3 as iio
 ```
 
 ## Open task 2: confirm the lap count
+
+**Helper applied (untested):** set `$env:STAGE_A_LAPS = '1'` before the play command. At each episode end it prints `[STAGE_A_LAPS] laps N = X mm (~Y mm/s ...)`. Use a `--video_length` of at least 1000 steps so a full 10 s episode (500 control steps) ends during playback.
 
 Laps are logged with weight 0, so they show as 0 in the training log. During playback, print `env.unwrapped._stage_a.laps` at the end of an episode (or give `laps` a tiny weight like 1e-6 and read the log).
 Pass: the number matches the ≥ 14 laps estimate, or update `report/skeleton.md` with the real number.
