@@ -64,3 +64,6 @@ class SO101IncisionStageBEnvCfg(SO101IncisionStageAEnvCfg):
     def __post_init__(self):
         super().__post_init__()
         self.episode_length_s = 15.0
+        # Clipped action (1) x scale x PD gains (kp/kd = 400/80 = 5 /s) caps each joint's speed.
+        # Stage A's scale 0.005 gave 0.025 rad/s, which limited the tip to ~4 mm/s (first stage-B runs).
+        self.actions.arm.scale = 0.025
