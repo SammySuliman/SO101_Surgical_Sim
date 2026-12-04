@@ -111,6 +111,14 @@ class SO101IncisionStageAEnvCfg(ManagerBasedRLEnvCfg):
         self.sim.render_interval = self.decimation
         # camera close to the hand: HandFrame is at (0, -0.21, 0.03) in the robot base frame
         self.sim.default_visualizer_cfg = VisualizerCfg(eye=(0.25, -0.45, 0.30), lookat=(0.0, -0.20, 0.05))
+        # STAGE_VIEW=1: open a Kit window during training that follows env 0 (slower; off by default)
+        if os.environ.get("STAGE_VIEW"):
+            from isaaclab_visualizers.kit import KitVisualizerCfg
+
+            self.sim.visualizer_cfgs = [
+                KitVisualizerCfg(eye=(0.45, -0.45, 0.35), lookat=(0.0, 0.0, 0.08), origin_type="env",
+                                 origin_env_index=0, max_visible_envs=4)
+            ]
 
     def play_mode(self):
         super().play_mode()
