@@ -245,7 +245,7 @@ class IKTask:
         self.lean_limit = cfg.lean_limit_deg * DEG
         self.roll_free = roll_free
         self.previous = None  # joints at the previous sample (continuation smoothing)
-        self.smooth = 0.02
+        self.smooth = np.array([0.05, 0.3, 0.3, 0.3, 0.02])  # per joint, per degree of change
 
 
 def ik_residual(model, q, task, roll_ref):
@@ -941,10 +941,42 @@ class Planner:
         self.evaluate_candidates(cands, pairs)
         self.timings["strokes_s"] = time.perf_counter() - t
         cands.sort(key=lambda c: c.score)
+        t5 = time.perf_counter()
+        best = self.refine_strokes(cands[0])
+        if best is not cands[0]:
+            cands.insert(0, best)
+        self.timings["stroke_refine_s"] = time.perf_counter() - t5
+        self.log(f"[5] stroke-level refinement: score {cands[0].score:.3f}, "
+                 f"{'feasible' if cands[0].feasible else 'not feasible'}")
         self.log(f"[4] strokes ({len(pairs)} apex splits) for {len(cands)} candidates: "
                  f"{sum(c.feasible for c in cands)} feasible")
         self.timings["total_s"] = time.perf_counter() - t0
         return cands
+
+    def refine_strokes(self, cand, iterations=4):
+        """Stage 5: pattern search on the pose scored by the full two-stroke evaluation."""
+        pair = [tuple(cand.result["apex"])]
+        steps = np.array([3 * DEG, 3 * DEG, 3 * DEG, 0.005, 0.005, 0.005])
+        params = self.params_from_pose(cand.pose)
+        for _ in range(iterations):
+            trials = []
+            for k in range(6):
+                for sign in (1, -1):
+                    x = params.copy()
+                    x[k] += sign * steps[k]
+                    x[5] = np.clip(x[5], 0.0, self.cfg.max_support_m)
+                    pose = self.pose_from_params(x)
+                    if self.rules_ok(pose):
+                        trials.append((x, Candidate(pose, 0.0, 0.0, {}, cand.ik_joints)))
+            if not trials:
+                break
+            self.evaluate_candidates([c for _, c in trials], pair)
+            x, best = min(trials, key=lambda item: item[1].score)
+            if best.score < cand.score - 1e-4:
+                params, cand = x, best
+            else:
+                steps *= 0.5
+        return cand
 
     def evaluate_pose(self, pose):
         """Evaluate a fixed pose (e.g. the current scene) with the same stroke pipeline."""
