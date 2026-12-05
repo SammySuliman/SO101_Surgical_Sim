@@ -68,12 +68,18 @@ Max 4 IEEE pages. Page budget in brackets. `TODO` = waiting on someone/something
   - Caveat: the late reward growth comes from speed. Action-rate penalty grew from −0.007 to −1.56 → large, jerky actions. Progress is unbounded, so the policy learns to go as fast as possible. Fix for stage B: speed cap (reward progress only up to a target tip speed) and action clipping. **Video: `report_figures/videos/so101_incision_stage_a_play.mp4`.**
   - Frame check: warm-start joints put the Isaac Lab tip 2.03 mm from the 2 mm-lifted path and −0.03 mm from the skin on average → robot base, joint zeros and tool-tip offset agree with the repo's model.
   - 30-iteration trial (512 envs, 17 s of training): mean reward −1.4 → +1.1; below-skin terminations 72 % → 9 %; episode length 13 → 483 / 500 steps. Policy first learned to hover, not progress → progress reward weight raised 0.2 → 1.0 for the overnight run.
+- Stage B: `IsaacContrib-Incision-StageB-SO101`. Target path 1 mm below the skin (band 0.5–1.5 mm), progress rewarded up to 7.5 mm/s, penalty above 11 mm/s, clipped actions, 15 s episodes.
+  - First two runs (3,000 iterations each) plateaued at ~0.47× the target speed (0.6 laps per 15 s, ~3.6 mm/s). Cause: clipped actions × action scale 0.005 rad × PD gains (kp/kd = 5 /s) cap each joint at 0.025 rad/s (~4 mm/s at the tip). A reward change (speed smoothing, slack before the penalty) didn't help, which ruled out the reward.
+  - Action scale 0.025: 0.97× target after 200 iterations. After 3,000 iterations (2,048 envs): progress 0.98, tip ~0.04 mm from the target path, inside the depth band, smooth actions (action-rate term −0.002 vs −1.56 in stage A), 0 % failures. Playback: 1.53 laps per 15 s ≈ 9.2 mm/s. **Video: `report_figures/videos/so101_incision_stage_b_play.mp4`.**
+  - Lesson: check actuator/action limits before tuning rewards; a speed limit looks like a reward problem in the logs.
+- Blade-direction feasibility (next stage, analysis only). Requirement: the blade's edge faces across the gripper fingers, and the tip moves only in that direction. Tip on the path + blade along the cut = 5 constraints for the 5 joints, so the wrist tilt is forced by the cut direction (the SO-101 wrist can't tilt sideways). At the current hand position the arm can do forced tilts of −4° to +42°; 54 of 100 sampled points need tilts outside that range. A shorter tool (blade at the jaw tips, 10.4 cm vs 15 cm from the wrist) reaches 84%. Options: shorter tool, moving/rotating the hand, or a soft constraint in RL; full loop in two strokes (the wrist roll covers 320°, not 360°). **Fig: `report_figures/blade_reach_diagram.png`.**
 - Evaluation protocol (shared with OC): log progress, tip tracking error, signed tip distance (mm), depth verdict, solve/inference time per step.
 - Planned metrics: lap completion rate, RMS lateral error, % time in depth band, max depth, lap time, compute per step.
 
 ## 6. Conclusion [0.2 p]
 - Environment, path and depth model are defined; MPC baseline runs a full lap; RL pipeline verified on keyboard task.
-- Next: stage A training, depth-band agreement, then stages B–E and head-to-head comparison.
+- Stages A and B trained: the policy traces the loop 1 mm deep at ~9 mm/s with ~0.04 mm error.
+- Next: blade-direction stage (decide tool length / hand placement), depth-band agreement, then stages C–E and head-to-head comparison.
 
 ## References [0.2 p]
 - Schulman 2017 (PPO); Isaac Lab; ORBIT-Surgical; LapGym; MR-MPCC; one CMDP/Lagrangian paper; one CBF safety-filter paper; class readings.

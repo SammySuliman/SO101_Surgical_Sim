@@ -39,15 +39,22 @@ Task `IsaacContrib-Incision-StageB-SO101` (`so101_incision/stage_b_env_cfg.py`) 
 
 - **Target path:** the middle of `DEPTH_BAND` below the skin (default 0.5–1.5 mm, so 1 mm deep), instead of 2 mm above it. Depth is still geometric: the distance to the skin along its normal, with no hand collision.
 - **Speed cap:** progress is measured continuously along the path, smoothed over ~0.1 s, and rewarded as a fraction of `TARGET_SPEED` (7.5 mm/s), capped at 1. Going faster than 1.5× the target costs −0.5 × (speed / target − 1.5)². The policy also observes its smoothed speed / target.
-- **First run (3,000 iterations, penalty starting at 1× the target, no smoothing):** no failures, tip ~0.07 mm from the path, inside the depth band, but steady at ~0.47× the target speed (0.6 laps per 15 s, ~3.6 mm/s). Noisy per-step speed made the penalty fire at the target, so the slack and smoothing were added.
+- **Actions:** clipped to [−1, 1] (`clip_actions` in the agent config), action scale **0.025 rad** (stage A: 0.005), action-rate penalty −0.05 (stage A: −0.01). The joint speed limit is clip × scale × kp/kd (400/80 = 5 /s). At 0.005 that's 0.025 rad/s, about 4 mm/s at the tip, which is why the first two runs plateaued at ~0.47× the target speed.
+- **Results (3 runs of 3,000 iterations, 2,048 envs):**
+  - Run 1 (scale 0.005, penalty from 1× target): 0.47× target, 0.6 laps per 15 s (~3.6 mm/s).
+  - Run 2 (speed smoothing, penalty above 1.5×): 0.49× target. The penalty wasn't the cause; kept anyway.
+  - Run 3 (scale 0.025): progress 0.98, tracking 0.98 (~0.04 mm), inside the depth band, action rate −0.002, 0 % failures. Playback: 1.53 laps per 15 s, about 9.2 mm/s (allowed: the penalty starts at 11 mm/s). Video `report_figures/videos/so101_incision_stage_b_play.mp4`, checkpoint `checkpoints/stage_b_model_2999.pt`.
 - **Depth:** −0.5 × (mm outside the band)². Deeper than the band + 1 mm ends the episode (−20).
-- **Actions:** clipped to [−1, 1] (`clip_actions` in the agent config); action-rate penalty −0.05 (stage A: −0.01).
 - **Episode:** 15 s, so one 91.6 mm lap fits at the target speed (~12 s).
 
 Train (from the IsaacLab folder, after copying `so101_incision/` again):
 
 ```
-uv run --extra isaacsim isaaclab train --rl_library rsl_rl --task IsaacContrib-Incision-StageB-SO101 --num_envs 2048 physics=isaacsim_physx
+uv run --extra isaacsim isaaclab train --rl_library rsl_rl --task IsaacContrib-Incision-StageB-SO101 --num_envs 2048 --max_iterations 3000 physics=isaacsim_physx
 ```
 
 Open question: the depth band. The RL plan says 0.5–1.5 mm; the repo's MPCC cap is 0.0944 mm (one epidermis layer). Change `DEPTH_BAND` once it is agreed with the OC pair.
+
+## Next: the blade leads the cut (pinned)
+
+Planned requirement: the blade's edge faces across the gripper fingers (gripper ±y), and the tool tip may only move in that direction, so the gripper rotates while tracing, in two strokes with a blade flip. With the current tool and hand position this is not reachable on ~half the loop: the SO-101 wrist can't tilt sideways, so facing the blade forces a forward/back tilt that the wrist-flex limit blocks. Analysis: `analysis/blade_reach/` and `../report_figures/blade_reach_diagram.png`. Full context: `SESSION_NOTES_2026-12-04.md`, section 4.
