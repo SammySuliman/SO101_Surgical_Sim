@@ -71,32 +71,35 @@ The legacy task runs as before, with `--task IsaacContrib-Incision-StageA-SO101`
 - **Observation:** joint positions and velocities, the last action, then:
   - vectors from the tip to 5 path points ahead (0.9–7 mm) and the current error;
   - the skin normal and the blade heading;
+  - the vector to the moving reference and the lag behind it;
   - the height above the skin, the progress, and a one-hot stroke id;
   - sin(bevel), sin(lean), and sin and cos of the edge yaw.
 - **Blade model:** the same as `util/blade_frame.py`. The handle is h = gripper −z. The edge is e = gripper·(cos c, sin c, 0), where c is the mounting angle from the placement. With b = n × t:
   - bevel = asin(h·b);
   - lean = asin(h·t);
   - edge yaw = the angle of e in the skin plane from the heading t.
-- **Reward:**
+- **Reward:** Isaac Lab multiplies every term by the step time (0.02 s). The one-off terms are scaled up so they pay their stated amount.
 
   | Term | Weight / value |
   |---|---|
-  | Progress (capped at 3 mm/s, gated by distance) | 1 |
-  | Tracking, exp(−d/2 mm) | 1 |
+  | Tracking of the **moving reference**, exp(−d/3 mm) | 1 |
+  | Progress (capped at 3 mm/s, gated by distance) | 3 |
   | Squared penalty below 1 mm height | −0.5 |
   | (bevel/10°)² | −0.5 |
   | (edge yaw/10°)² | −0.5 |
   | Action rate | −0.01 |
   | Joint velocity | −0.001 |
-  | Stroke completed | +50 |
-  | Failure | −20 |
+  | Stroke completed (once) | +20 |
+  | Failure (once) | −5 |
 
+  The moving reference starts at apex A and advances along the stroke at 3 mm/s. The policy observes the vector to it and how far it lags behind. Tracking is measured against this reference, not against the nearest path point. The first version measured against the nearest point, and the policy learned to hover at apex A for the whole episode.
 - **Termination:** the episode ends on any of these:
   - stroke complete;
   - time out;
   - the tip is more than 15 mm off the path;
   - the tip is more than 1 mm below the skin;
   - |bevel| > 15°;
-  - |edge yaw| > 45°.
+  - |edge yaw| > 45°;
+  - the tip is more than about 10 mm (55 path indices) behind the moving reference.
 - **Lean** (≤30° agreed) is observed but not penalised. Along the planned strokes it stays under 12°.
 - **Not yet included:** depth control and contact (stage B onward), and hand collision.

@@ -82,17 +82,20 @@ class EventCfg:
 
 @configclass
 class RewardsCfg:
-    progress = RewTerm(func=mdp.progress, weight=1.0,
+    # progress weight 3: at the target speed (1/3 index per step) it pays about as much as tracking
+    progress = RewTerm(func=mdp.progress, weight=3.0,
                        params={"sigma": 0.003, "max_indices_per_step": TARGET_SPEED_M_S * CONTROL_DT / PATH_SPACING_M})
-    tracking = RewTerm(func=mdp.tracking, weight=1.0, params={"sigma": 0.002})
+    # track the MOVING reference (3 mm/s), not the nearest path point, so hovering at apex A does not pay
+    tracking = RewTerm(func=mdp.tracking_ref, weight=1.0, params={"sigma": 0.003})
     too_low = RewTerm(func=mdp.too_low, weight=-0.5, params={"floor": 0.001})
     bevel = RewTerm(func=mdp.bevel_penalty, weight=-0.5, params={"scale_deg": BEVEL_LIMIT_DEG})
     edge = RewTerm(func=mdp.edge_penalty, weight=-0.5, params={"scale_deg": 10.0})
     action_rate = RewTerm(func=base_mdp.action_rate_l2, weight=-0.01)
     joint_vel = RewTerm(func=base_mdp.joint_vel_l2, weight=-0.001)
-    success = RewTerm(func=mdp.success, weight=50.0)
-    failed = RewTerm(func=base_mdp.is_terminated_term, weight=-20.0,
-                     params={"term_keys": ["off_path", "below_skin", "bevel_exceeded", "edge_lost"]})
+    # one-off terms: Isaac Lab multiplies every reward by the step dt (0.02 s), so weight = bonus / dt
+    success = RewTerm(func=mdp.success, weight=20.0 / CONTROL_DT)  # +20 once per completed stroke
+    failed = RewTerm(func=base_mdp.is_terminated_term, weight=-5.0 / CONTROL_DT,  # -5 once
+                     params={"term_keys": ["off_path", "below_skin", "bevel_exceeded", "edge_lost", "fell_behind"]})
     stroke_progress = RewTerm(func=mdp.progress_metric, weight=0.0)  # logging only
     abs_bevel_deg = RewTerm(func=mdp.bevel_metric, weight=0.0)  # logging only
 
@@ -106,6 +109,8 @@ class TerminationsCfg:
     below_skin = DoneTerm(func=mdp.below_skin, params={"depth": 0.001})
     bevel_exceeded = DoneTerm(func=mdp.bevel_exceeded, params={"limit_deg": BEVEL_TERMINATE_DEG})
     edge_lost = DoneTerm(func=mdp.edge_lost, params={"limit_deg": EDGE_TERMINATE_DEG})
+    # more than ~10 mm (55 indices) behind the 3 mm/s reference
+    fell_behind = DoneTerm(func=mdp.fell_behind, params={"limit": 55})
 
 
 @configclass

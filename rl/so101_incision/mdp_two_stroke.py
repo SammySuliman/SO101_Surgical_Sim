@@ -27,6 +27,8 @@ TIP_OFFSET = (-0.0022, -0.0007, -0.1498)  # scalpel tip in the gripper link fram
 WINDOW = range(-10, 31)  # progress search window [indices, ~0.18 mm each]
 LOOKAHEAD = (5, 10, 20, 30, 40)  # observed path points ahead [indices]
 OBS_SCALE = 100.0  # metres -> centimetres
+# moving reference: advances at the target tip speed (3 mm/s at 50 Hz control, 0.18 mm spacing)
+REF_INDICES_PER_STEP = 0.003 * 0.02 / 0.00018
 
 
 def repo_root() -> Path:
@@ -57,6 +59,9 @@ def _st(env) -> SimpleNamespace:
         ahead=torch.tensor(LOOKAHEAD, device=dev),
         stroke=torch.zeros(n_env, dtype=torch.long, device=dev),
         idx=torch.zeros(n_env, dtype=torch.long, device=dev),
+        start_idx=torch.zeros(n_env, dtype=torch.long, device=dev),
+        ref=torch.zeros(n_env, dtype=torch.long, device=dev),
+        ref_dist=torch.zeros(n_env, device=dev),
         delta=torch.zeros(n_env, device=dev),
         dist=torch.zeros(n_env, device=dev),
         height=torch.zeros(n_env, device=dev),
@@ -107,13 +112,17 @@ def _update(env) -> SimpleNamespace:
     new = cand.gather(1, k[:, None]).squeeze(1)
     st.delta = (new - st.idx).float()
     st.idx, st.dist = new, dist
+    # moving reference point: where the tip should be by now at the target speed
+    elapsed = env.episode_length_buf.float() * REF_INDICES_PER_STEP
+    st.ref = (st.start_idx + elapsed.long()).clamp(max=st.n - 1)
+    st.ref_dist = (st.target[st.stroke, st.ref] - tip).norm(dim=-1)
     st.height = ((tip - st.surface[st.stroke, new]) * st.normal[st.stroke, new]).sum(-1)
     st.bevel, st.lean, st.edge_yaw = _blade(st, quat, new)
     st.step = env.common_step_counter
     if os.environ.get("STAGE_A2_DEBUG") and st.step < 3:
         mm = lambda x: f"mean {1000 * x.mean():.3f} max {1000 * x.abs().max():.3f} mm"  # noqa: E731
         deg = lambda x: f"mean {math.degrees(x.mean()):+.2f} max |{math.degrees(x.abs().max()):.2f}| deg"  # noqa: E731
-        print(f"[STAGE_A2] step {st.step}: path dist {mm(dist)}; height {mm(st.height)}; "
+        print(f"[STAGE_A2] step {st.step}: path dist {mm(dist)}; ref dist {mm(st.ref_dist)}; height {mm(st.height)}; "
               f"bevel {deg(st.bevel)}; edge yaw {deg(st.edge_yaw)}; lean {deg(st.lean)}")
     return st
 
@@ -140,6 +149,8 @@ def reset_at_stroke_start(env, env_ids: torch.Tensor, start_fraction_max: float 
     robot.set_joint_position_target_index(target=q, env_ids=env_ids)
     st.stroke[env_ids] = stroke
     st.idx[env_ids] = idx
+    st.start_idx[env_ids] = idx
+    st.ref[env_ids] = idx
     st.delta[env_ids] = 0.0
     st.dist[env_ids] = 0.0
     st.height[env_ids] = 0.0
@@ -153,16 +164,20 @@ def reset_at_stroke_start(env, env_ids: torch.Tensor, start_fraction_max: float 
 
 
 def path_obs(env) -> torch.Tensor:
-    """Lookahead vectors, current error, normal, heading, height, progress, stroke id, blade angles."""
+    """Lookahead vectors, current error, moving-reference error and lag, normal, heading, height,
+    progress, stroke id, blade angles."""
     st = _update(env)
     tip, _ = tip_pose(env)
     ahead_idx = (st.idx[:, None] + st.ahead[None]).clamp(max=st.n - 1)
     ahead = st.target[st.stroke[:, None], ahead_idx] - tip[:, None]  # (E, 5, 3)
     here = st.target[st.stroke, st.idx] - tip
+    to_ref = st.target[st.stroke, st.ref] - tip
+    lag = (st.ref - st.idx).float() / 100.0
     progress = st.idx.float() / (st.n - 1)
     stroke = torch.nn.functional.one_hot(st.stroke, 2).float()
     return torch.cat(
-        [OBS_SCALE * ahead.flatten(1), OBS_SCALE * here, st.normal[st.stroke, st.idx],
+        [OBS_SCALE * ahead.flatten(1), OBS_SCALE * here, OBS_SCALE * to_ref, lag[:, None],
+         st.normal[st.stroke, st.idx],
          st.heading[st.stroke, st.idx], OBS_SCALE * st.height[:, None], progress[:, None], stroke,
          torch.stack([st.bevel.sin(), st.lean.sin(), st.edge_yaw.sin(), st.edge_yaw.cos()], dim=-1)],
         dim=-1,
@@ -179,7 +194,13 @@ def progress(env, sigma: float, max_indices_per_step: float) -> torch.Tensor:
 
 
 def tracking(env, sigma: float) -> torch.Tensor:
+    """Closeness to the nearest path point (can be earned by hovering; kept for reference)."""
     return torch.exp(-_update(env).dist / sigma)
+
+
+def tracking_ref(env, sigma: float) -> torch.Tensor:
+    """Closeness to the moving reference point (advances at the target speed): hovering loses it."""
+    return torch.exp(-_update(env).ref_dist / sigma)
 
 
 def too_low(env, floor: float) -> torch.Tensor:
@@ -212,6 +233,12 @@ def success(env) -> torch.Tensor:
 
 def off_path(env, limit: float) -> torch.Tensor:
     return _update(env).dist > limit
+
+
+def fell_behind(env, limit: int) -> torch.Tensor:
+    """The tip's progress lags the moving reference by more than ``limit`` indices."""
+    st = _update(env)
+    return (st.ref - st.idx) > limit
 
 
 def below_skin(env, depth: float) -> torch.Tensor:
