@@ -1,0 +1,140 @@
+"""Stage A, two strokes, placed hand: trace each apex-to-apex stroke 2 mm above the skin,
+blade square to the skin and edge leading.
+
+The hand sits where util/plan_placement.py put it (util/mpcc_data/placement_current.json, baked into
+rl/stage_a_path.npz). One episode = one stroke; reset at apex A of stroke 1 or 2 with the planner's
+joints. The original stage-A task (stage_a_env_cfg.py) is unchanged.
+"""
+
+import os
+
+from isaaclab_physx.physics import PhysxCfg
+
+import isaaclab.envs.mdp as base_mdp
+import isaaclab.sim as sim_utils
+from isaaclab.assets import ArticulationCfg, AssetBaseCfg
+from isaaclab.envs import ManagerBasedRLEnvCfg
+from isaaclab.managers import EventTermCfg as EventTerm
+from isaaclab.managers import ObservationGroupCfg as ObsGroup
+from isaaclab.managers import ObservationTermCfg as ObsTerm
+from isaaclab.managers import RewardTermCfg as RewTerm
+from isaaclab.managers import TerminationTermCfg as DoneTerm
+from isaaclab.scene import InteractiveSceneCfg
+from isaaclab.sim import SimulationCfg
+from isaaclab.utils import configclass, replace
+from isaaclab.visualizers import VisualizerCfg
+
+from isaaclab_tasks.utils import PresetCfg
+
+from . import mdp_two_stroke as mdp
+
+from isaaclab_assets.robots.so101 import SO101_HIGH_PD_CFG  # isort: skip
+
+ARM = ["shoulder_pan", "shoulder_lift", "elbow_flex", "wrist_flex", "wrist_roll"]
+
+CONTROL_DT = 0.02  # 100 Hz physics, decimation 2
+PATH_SPACING_M = 0.00018  # rl/make_stage_a_path.py SPACING
+TARGET_SPEED_M_S = 0.003  # progress is rewarded up to this tip speed (3 mm/s)
+BEVEL_LIMIT_DEG = 10.0  # agreed limit; the penalty is 1 at this angle
+BEVEL_TERMINATE_DEG = 15.0
+EDGE_TERMINATE_DEG = 45.0
+
+
+@configclass
+class TwoStrokeSceneCfg(InteractiveSceneCfg):
+    robot: ArticulationCfg = replace(
+        SO101_HIGH_PD_CFG,
+        prim_path="{ENV_REGEX_NS}/Robot",
+        spawn=replace(SO101_HIGH_PD_CFG.spawn, variants={"Robot": "robot", "Sensor": "sensors", "Physics": "physx"}),
+    )
+    light = AssetBaseCfg(prim_path="/World/light", spawn=sim_utils.DomeLightCfg(intensity=2000.0))
+    hand: AssetBaseCfg | None = None  # visual hand, added in play mode (see play_mode)
+
+
+@configclass
+class ActionsCfg:
+    # 0.01 rad/step: the wrist roll needs up to ~25 deg per mm of travel along the strokes
+    arm = base_mdp.RelativeJointPositionActionCfg(asset_name="robot", joint_names=ARM, scale=0.01,
+                                                  preserve_order=True)
+
+
+@configclass
+class ObservationsCfg:
+    @configclass
+    class PolicyCfg(ObsGroup):
+        joint_pos = ObsTerm(func=base_mdp.joint_pos_rel)
+        joint_vel = ObsTerm(func=base_mdp.joint_vel_rel)
+        path = ObsTerm(func=mdp.path_obs)
+        actions = ObsTerm(func=base_mdp.last_action)
+
+        def __post_init__(self):
+            self.enable_corruption = False
+            self.concatenate_terms = True
+
+    policy: PolicyCfg = PolicyCfg()
+
+
+@configclass
+class EventCfg:
+    reset_at_stroke_start = EventTerm(func=mdp.reset_at_stroke_start, mode="reset",
+                                      params={"start_fraction_max": 0.0})
+
+
+@configclass
+class RewardsCfg:
+    progress = RewTerm(func=mdp.progress, weight=1.0,
+                       params={"sigma": 0.003, "max_indices_per_step": TARGET_SPEED_M_S * CONTROL_DT / PATH_SPACING_M})
+    tracking = RewTerm(func=mdp.tracking, weight=1.0, params={"sigma": 0.002})
+    too_low = RewTerm(func=mdp.too_low, weight=-0.5, params={"floor": 0.001})
+    bevel = RewTerm(func=mdp.bevel_penalty, weight=-0.5, params={"scale_deg": BEVEL_LIMIT_DEG})
+    edge = RewTerm(func=mdp.edge_penalty, weight=-0.5, params={"scale_deg": 10.0})
+    action_rate = RewTerm(func=base_mdp.action_rate_l2, weight=-0.01)
+    joint_vel = RewTerm(func=base_mdp.joint_vel_l2, weight=-0.001)
+    success = RewTerm(func=mdp.success, weight=50.0)
+    failed = RewTerm(func=base_mdp.is_terminated_term, weight=-20.0,
+                     params={"term_keys": ["off_path", "below_skin", "bevel_exceeded", "edge_lost"]})
+    stroke_progress = RewTerm(func=mdp.progress_metric, weight=0.0)  # logging only
+    abs_bevel_deg = RewTerm(func=mdp.bevel_metric, weight=0.0)  # logging only
+
+
+@configclass
+class TerminationsCfg:
+    time_out = DoneTerm(func=base_mdp.time_out, time_out=True)
+    stroke_done = DoneTerm(func=mdp.stroke_done)
+    off_path = DoneTerm(func=mdp.off_path, params={"limit": 0.015})
+    # reset joints put the tip on the skin (height 0); allow 1 mm before ending the episode
+    below_skin = DoneTerm(func=mdp.below_skin, params={"depth": 0.001})
+    bevel_exceeded = DoneTerm(func=mdp.bevel_exceeded, params={"limit_deg": BEVEL_TERMINATE_DEG})
+    edge_lost = DoneTerm(func=mdp.edge_lost, params={"limit_deg": EDGE_TERMINATE_DEG})
+
+
+@configclass
+class TwoStrokePhysicsCfg(PresetCfg):
+    isaacsim_physx: PhysxCfg = PhysxCfg()
+    default = isaacsim_physx
+
+
+@configclass
+class SO101IncisionStageATwoStrokeEnvCfg(ManagerBasedRLEnvCfg):
+    scene: TwoStrokeSceneCfg = TwoStrokeSceneCfg(num_envs=2048, env_spacing=1.0, replicate_physics=True)
+    observations: ObservationsCfg = ObservationsCfg()
+    actions: ActionsCfg = ActionsCfg()
+    rewards: RewardsCfg = RewardsCfg()
+    terminations: TerminationsCfg = TerminationsCfg()
+    events: EventCfg = EventCfg()
+    sim: SimulationCfg = SimulationCfg(physics=TwoStrokePhysicsCfg(), dt=0.01)
+
+    def __post_init__(self):
+        self.decimation = 2  # 100 Hz sim -> 50 Hz control
+        # a 45.8 mm stroke at 3 mm/s takes ~15 s
+        self.episode_length_s = 20.0
+        self.sim.render_interval = self.decimation
+        # the placed hand is around (0.03, -0.34, 0.08) in the robot base frame
+        self.sim.default_visualizer_cfg = VisualizerCfg(eye=(0.30, -0.60, 0.35), lookat=(0.03, -0.34, 0.08))
+
+    def play_mode(self):
+        super().play_mode()
+        self.scene.num_envs = 4
+        hand_usd = os.environ.get("STAGE_A2_HAND_USD", str(mdp.repo_root() / "rl" / "assets" / "hand_placed.usda"))
+        if os.path.isfile(hand_usd):
+            self.scene.hand = AssetBaseCfg(prim_path="{ENV_REGEX_NS}/Hand", spawn=sim_utils.UsdFileCfg(usd_path=hand_usd))

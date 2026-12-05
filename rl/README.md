@@ -2,33 +2,101 @@
 
 Stage A of the RL curriculum: the SO-101 scalpel tip traces the incision contour **2 mm above the skin**, with no contact. Training uses PPO (RSL-RL) with Isaac Lab 3.0 and PhysX.
 
+There are two registered tasks:
+
+| Task | Data file | What it is |
+|---|---|---|
+| `IsaacContrib-Incision-StageA-TwoStroke-SO101` (**current**) | `rl/stage_a_path.npz` (env `STAGE_A2_PATH`) | Two strokes from apex A to apex B on the planned hand placement. The blade has to stay square to the skin with its edge leading. |
+| `IsaacContrib-Incision-StageA-SO101` (legacy, unchanged) | `rl/legacy/stage_a_path_v1.npz` (env `STAGE_A_PATH`) | The original one-lap task on the old hand pose, kept so earlier runs can be reproduced. |
+
 ## Files
 
-- `make_stage_a_path.py` writes `stage_a_path.npz`, which holds the 500-point contour in the world (robot base) frame, the surface normals, the target path lifted 2 mm along the normal, and the warm-start joint angles.
-- `so101_incision/` is the Isaac Lab task package. It registers the task `IsaacContrib-Incision-StageA-SO101`.
+- `make_stage_a_path.py` reads a hand placement (`util/mpcc_data/placement_current.json`) and writes `stage_a_path.npz`. Every key holds two strokes, A→B on each side of the contour:
+  - `surface`, `normal`, `heading` and `target` (the target is the surface plus 2 mm along the normal), each shaped (2, N, 3);
+  - the planner's joint angles, `joints`, shaped (2, N, 5);
+  - the blade mounting angle and the hand transform.
 
-## Run
+  It prints the reset state the env will see.
+- `make_hand_asset.py` writes `assets/hand_placed.usda`, the hand at the planned pose. It is used only for the visual hand in play mode.
+- `so101_incision/` is the Isaac Lab task package. `mdp_two_stroke.py` and `stage_a_two_stroke_env_cfg.py` are the new task. `mdp.py` and `stage_a_env_cfg.py` are the legacy task.
+- `legacy/` holds the v1 data and the script that made it.
 
-1. Copy `so101_incision/` to `IsaacLab/source/isaaclab_tasks/isaaclab_tasks/contrib/`.
-2. If this repo isn't at the default path in `so101_incision/mdp.py`, set the environment variable `STAGE_A_PATH` to the full path of `rl/stage_a_path.npz`.
-3. From the IsaacLab folder, train (the EULA variable has to be set first; in PowerShell, `$env:OMNI_KIT_ACCEPT_EULA = 'YES'`):
+To regenerate everything after a new contour or placement, run this from the repo root (no Isaac needed):
 
+```
+python util/prepare_contour.py util/mpcc_data/surface_path_drag_refit.json
+```
+
+## Run (two-stroke task)
+
+1. **Check the placement in Isaac Sim** from the repo root. Both strokes must print `PASS`, and the tip must match the planner's FK and apex A to under 1 mm:
    ```
-   uv run --extra isaacsim isaaclab train --rl_library rsl_rl --task IsaacContrib-Incision-StageA-SO101 --num_envs 2048 physics=isaacsim_physx
+   python util/check_placement_in_isaac.py
    ```
+2. **Install the task.** Copy (or re-copy) `rl/so101_incision/` to `IsaacLab/source/isaaclab_tasks/isaaclab_tasks/contrib/`.
+3. **Point the task at the data** if this repo isn't at `C:\Users\kepte\Documents\PlatformIO\SO101_Surgical_Sim`. Set `STAGE_A2_PATH` to the full path of `rl/stage_a_path.npz`, for example `$env:STAGE_A2_PATH = 'D:\...\rl\stage_a_path.npz'` in PowerShell, or `export STAGE_A2_PATH=...` in bash.
+4. **Smoke test the reset** with a few envs and debug output. Set `STAGE_A2_DEBUG=1`, then from the IsaacLab folder:
+   ```
+   uv run --extra isaacsim isaaclab train --rl_library rsl_rl --task IsaacContrib-Incision-StageA-TwoStroke-SO101 --num_envs 16 --max_iterations 2 physics=isaacsim_physx
+   ```
+   On step 0 you should see:
+   - `path dist ≈ 2.0 mm`: the tip is on the skin and the target is 2 mm above it;
+   - `height ≈ 0`;
+   - `bevel ≈ 0`;
+   - `edge yaw ≈ 0`;
+   - `lean` within a few degrees.
 
-To check the frames, set `STAGE_A_DEBUG=1`. The first steps then print the tip's distance to the path and its height above the skin.
+   If the distance is tens of mm instead, the data file and the scene disagree. Check `STAGE_A2_PATH`.
+5. **Train.** The EULA variable has to be set first; in PowerShell, `$env:OMNI_KIT_ACCEPT_EULA = 'YES'`.
+   ```
+   uv run --extra isaacsim isaaclab train --rl_library rsl_rl --task IsaacContrib-Incision-StageA-TwoStroke-SO101 --num_envs 2048 physics=isaacsim_physx
+   ```
+   Logs go to `logs/rsl_rl/so101_incision_stage_a_two_stroke/`. Watch these in TensorBoard:
+   - `Episode_Reward/stroke_progress`: the fraction of a stroke completed;
+   - `Episode_Reward/abs_bevel_deg`: |bevel| in degrees (Isaac Lab logs the episode sum divided by the episode length);
+   - `Episode_Termination/*`: why episodes end.
+6. **Play** with the placed hand visible:
+   ```
+   uv run --extra isaacsim isaaclab play --rl_library rsl_rl --task IsaacContrib-Incision-StageA-TwoStroke-SO101 --num_envs 4 physics=isaacsim_physx
+   ```
+   The hand asset defaults to `rl/assets/hand_placed.usda` next to the data file. Override it with `STAGE_A2_HAND_USD`.
 
-## Design (minimal version)
+The legacy task runs as before, with `--task IsaacContrib-Incision-StageA-SO101`. `STAGE_A_PATH` defaults to `rl/legacy/stage_a_path_v1.npz`.
 
-- **Action:** small changes to the 5 arm joint positions (scale 0.005 rad), with the gripper locked. The robot is `SO101_HIGH_PD_CFG`, which has no gravity and stiff PD control.
-- **Observation:** joint positions and velocities, the last action, vectors from the tip to 5 path points ahead (0.9 to 7 mm), the tip's error from the current target, the surface normal, the height above the skin, and the progress phase.
+## Design (two-stroke task)
+
+- **Episode:** one stroke, stroke 1 or 2 at random, from apex A to apex B. The episode lasts 20 s; at the 3 mm/s target speed a 46 mm stroke takes about 15 s.
+- **Reset:** the planner's starting joints for that stroke. The tip is **on** the contour at apex A (0.000 mm in the offline FK), with bevel 0°, edge yaw 0° and the edge leading. The policy has to lift to the 2 mm path first. `reset_at_stroke_start(start_fraction_max=…)` can start episodes partway along a stroke, as a curriculum option; it is off by default.
+- **Action:** small changes to the 5 arm joint positions (scale 0.01 rad), with the gripper locked. The robot is `SO101_HIGH_PD_CFG`, which has no gravity and stiff PD control.
+- **Observation:** joint positions and velocities, the last action, then:
+  - vectors from the tip to 5 path points ahead (0.9–7 mm) and the current error;
+  - the skin normal and the blade heading;
+  - the height above the skin, the progress, and a one-hot stroke id;
+  - sin(bevel), sin(lean), and sin and cos of the edge yaw.
+- **Blade model:** the same as `util/blade_frame.py`. The handle is h = gripper −z. The edge is e = gripper·(cos c, sin c, 0), where c is the mounting angle from the placement. With b = n × t:
+  - bevel = asin(h·b);
+  - lean = asin(h·t);
+  - edge yaw = the angle of e in the skin plane from the heading t.
 - **Reward:**
-  - progress along the path (counted in path indices, scaled down when the tip is far from the path)
-  - tracking, exp(−distance / 2 mm)
-  - a squared penalty when the tip is less than 1 mm above the skin
-  - small penalties on action rate and joint velocity
-  - −20 when an episode fails
-- **Termination:** the tip is more than 15 mm off the path, the tip is more than 1 mm below the skin, or the 10 s episode ends.
-- **Reset:** joint angles from `contour_drag_clearance_seed.csv` at a random point on the contour. These angles put the tip **on** the skin: in Isaac Lab the measured height was −0.03 mm on average and the distance to the 2 mm path was 2.03 mm. So the frames match the repo, and the policy has to lift to 2 mm first.
-- **Not yet included:** depth control, the hand mesh in the scene, and stages B–E.
+
+  | Term | Weight / value |
+  |---|---|
+  | Progress (capped at 3 mm/s, gated by distance) | 1 |
+  | Tracking, exp(−d/2 mm) | 1 |
+  | Squared penalty below 1 mm height | −0.5 |
+  | (bevel/10°)² | −0.5 |
+  | (edge yaw/10°)² | −0.5 |
+  | Action rate | −0.01 |
+  | Joint velocity | −0.001 |
+  | Stroke completed | +50 |
+  | Failure | −20 |
+
+- **Termination:** the episode ends on any of these:
+  - stroke complete;
+  - time out;
+  - the tip is more than 15 mm off the path;
+  - the tip is more than 1 mm below the skin;
+  - |bevel| > 15°;
+  - |edge yaw| > 45°.
+- **Lean** (≤30° agreed) is observed but not penalised. Along the planned strokes it stays under 12°.
+- **Not yet included:** depth control and contact (stage B onward), and hand collision.

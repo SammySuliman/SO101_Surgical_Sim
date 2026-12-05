@@ -30,3 +30,9 @@ class StageAPPORunnerCfg(RslRlOnPolicyRunnerCfg):
         desired_kl=0.01,
         max_grad_norm=1.0,
     )
+
+
+@configclass
+class StageATwoStrokePPORunnerCfg(StageAPPORunnerCfg):
+    max_iterations = 3000
+    experiment_name = "so101_incision_stage_a_two_stroke"

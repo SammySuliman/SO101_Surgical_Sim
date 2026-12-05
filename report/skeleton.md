@@ -31,21 +31,55 @@ Max 4 IEEE pages. Page budget in brackets. `TODO` = waiting on someone/something
 - Isaac Lab 3.0 + Isaac Sim 6.x (PhysX), SO-101 from `isaaclab_assets` (`SO101_CFG`).
 - World frame = robot base, z up, metres; robot reaches toward −y.
 - Tool tip: offset (−0.0022, −0.0007, −0.1498) m in gripper link frame (end of scalpel handle; no blade).
-- Hand: `/World/HandFrame` at (0, −0.210, 0.0299) m, no rotation; no collision/rigid body → depth computed geometrically.
+- Hand: `/World/HandFrame` pose chosen by the placement planner (§4.3): position (0.0345, −0.3627, 0.0774) m, yaw −90° / pitch 7° / roll −80° (hand on its side, resting on its lowest point). The original pose, (0, −0.210, 0.0299) m with no rotation, is kept for the legacy task. No collision or rigid body, so depth is computed geometrically.
 ### 4.2 Incision path
 - `surface_path_drag_refit.json`: 164 anchors, closed, periodic cubic spline in progress s ∈ [0, 1).
 - Lap length 91.6 mm; footprint 21.1 × 30.6 mm; z 31.4–39.7 mm in HandFrame. **Fig: `report_figures/incision_path.png`.**
 - Dense 500-point world-frame copy for the env: `report_figures/contour_world_500.npy`.
-### 4.3 Depth model
+### 4.3 Hand placement planner and the cut
+- The cut is **two strokes, both from apex A to apex B**, one on each side of the closed contour. Requirements along each stroke:
+  - the blade is square to the skin, with bevel ≤ 10°;
+  - the edge leads, with edge yaw ≤ 10°;
+  - the handle leans ≤ 30°.
+- Blade metrics. With skin normal n, travel heading t (a 5 mm chord, because the drawn contour is jittery) and b = n × t:
+  - bevel = asin(h·b);
+  - lean = asin(h·t);
+  - edge yaw = the angle of the edge e from t in the skin plane.
+- **5-DoF limitation.** shoulder_lift, elbow_flex and wrist_flex are parallel, so the handle always lies in the vertical plane through the pan axis. With the tip fixed, only the in-plane pitch is free, plus wrist_roll. Holding the blade square along a curve therefore needs about 180° of wrist_roll per stroke, and bevel can only be kept small (≤ 8°), not zero. Where the hand sits decides whether the cut is feasible at all: the original pose gives a 42° bevel.
+- The planner (`util/plan_placement.py`) searches over the hand pose instead: any rotation, anywhere on the table. Constraints:
+  - the hand rests on the table or on a support ≤ 76.2 mm high;
+  - a forearm capsule (r 30 mm, L 250 mm) and the hand stay clear of the robot along both strokes.
+- Search stages: an orientation screen over 3,024 rotations, then a reach screen (closed-form planar IK), pointwise IK, and full-stroke continuation with task-priority IK (position first, orientation in the null space), then refinement. It takes about 2 min on one CPU core.
+- Result for the current contour:
+
+  | Metric | Value |
+  |---|---|
+  | Bevel max | 7.5° / 8.2° |
+  | Bevel mean | 1.2° / 2.0° |
+  | Lean max | 11° |
+  | Edge yaw max | 0.2° |
+  | Joint-limit margin | ≥ 18.6° |
+  | Clearance: hand / forearm | 12.4 mm / 42.3 mm |
+
+- Generality smoke test:
+  - feasible on the contour scaled to 0.8 and on the contour shifted by 13 mm;
+  - the contour rotated 45° fails only the joint-path continuity check (0.73 mm between samples against 0.25 mm), while its blade metrics pass. TODO.
+- **Fig (TODO):** the planned hand pose with the two strokes, and bevel/lean along each stroke.
+### 4.4 Depth model
 - depth = −SDF(tip); exact mesh SDF exists (`util/hand_signed_distance.py`) but CPU/one point → precompute 3D grid over contour patch, trilinear lookup in torch.
 - Depth band: TODO agree with OC pair — repo cap 0.0944 mm (one epidermis layer) vs our plan 0.5–1.5 mm.
-### 4.4 MDP **(Fig: `report_figures/rl_loop.png`)**
+### 4.5 MDP **(Fig: `report_figures/rl_loop.png`)**
 - Action: Δ joint positions for 5 arm joints, gripper locked (alt: Cartesian tip deltas via differential IK).
 - Observation: joint pos/vel; tip pos/vel in HandFrame; vectors to next 5 path points; surface normal; depth; progress; last action.
 - Reward: + per newly completed segment; − lateral error; − (depth outside band)²; − over speed limit; − action jerk; + lap-completion bonus.
 - Termination: depth past hard limit; tip leaves workspace; timeout.
 - Reset: from `contour_drag_clearance_seed.csv` (joint angles vs s, clearance-checked) → episodes start on the contour at random s.
-### 4.5 Training
+- Two-stroke stage A (`IsaacContrib-Incision-StageA-TwoStroke-SO101`). The legacy one-lap task is unchanged.
+  - An episode is one stroke, A→B. Reset uses the planner's starting joints: tip on apex A, blade square, edge leading.
+  - Observations add sin(bevel), sin(lean), sin and cos of the edge yaw, and the stroke id.
+  - Rewards add −(bevel/10°)² and −(edge yaw/10°)², a +50 bonus for completing the stroke, and progress capped at a 3 mm/s target speed. That cap fixes the speed exploit seen in the one-lap run.
+  - Episodes terminate if |bevel| > 15° or |edge yaw| > 45°.
+### 4.6 Training
 - PPO (RSL-RL), 1024–4096 headless envs. Template: `IsaacContrib-Keyboard-SO101` (manager-based env, same robot).
 - Curriculum: A trace 2 mm above skin (no contact) → B depth band, one arc then full loop → C resistance force + stiffness randomization → D randomize hand pose & initial joints → E safety filter (compare with MPC).
 
@@ -73,7 +107,7 @@ Max 4 IEEE pages. Page budget in brackets. `TODO` = waiting on someone/something
 
 ## 6. Conclusion [0.2 p]
 - Environment, path and depth model are defined; MPC baseline runs a full lap; RL pipeline verified on keyboard task.
-- Next: stage A training, depth-band agreement, then stages B–E and head-to-head comparison.
+- Next: two-stroke stage A training on the planned placement, depth-band agreement, then stages B–E and head-to-head comparison.
 
 ## References [0.2 p]
 - Schulman 2017 (PPO); Isaac Lab; ORBIT-Surgical; LapGym; MR-MPCC; one CMDP/Lagrangian paper; one CBF safety-filter paper; class readings.

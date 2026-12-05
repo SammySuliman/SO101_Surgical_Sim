@@ -27,7 +27,10 @@ SO101_Surgical_Sim/
 │   ├── surface_path_editor.py    # Drag, preview, simplify, and export a contour
 │   ├── run_mpcc_in_isaac.py       # Script Editor entry point for the controller
 │   ├── mpcc_data/                # Validated reference and matching joint warm start
+│   ├── plan_placement.py         # Hand placement planner (contour -> HandFrame pose + strokes)
+│   ├── prepare_contour.py        # plan -> apply -> RL data, in one command
 │   └── …                         # Controller, geometry, kinematics, and validation utilities
+├── rl/                           # Isaac Lab PPO tasks (stage A); see rl/README.md
 ├── References/                   # MR-MPCC paper and related literature
 └── docs/
     ├── SIMULATION.md             # Detailed description of the scene, assets and coordinate frames
@@ -226,6 +229,30 @@ cd SO101_Surgical_Sim
 
 The editor previews a polyline. [`util/contour_reference.py`](util/contour_reference.py) builds a periodic cubic spline from the saved anchors for the controller. For the bundled ellipse, we sampled the full stroke more densely, projected those samples onto the hand mesh, and fit the spline through the projected anchors. A separate stroke-fidelity check measures how far the spline departs from the full drawing in either direction.
 
+## Hand placement and the RL task (two strokes)
+
+The hand's pose is no longer fixed by hand. `util/plan_placement.py` takes a contour and finds the HandFrame pose from which the 5-DoF arm can make the agreed cut:
+- two strokes, both from apex A to apex B;
+- blade square to the skin (bevel ≤ 10°);
+- edge leading;
+- lean ≤ 30°.
+
+The planned pose also satisfies the table, support and forearm-clearance rules. One command, from a contour to everything RL needs (numpy, scipy and usd-core; no Isaac):
+
+```bash
+python util/prepare_contour.py util/mpcc_data/surface_path_drag_refit.json
+```
+
+This writes:
+- `util/mpcc_data/placement_current.json`;
+- the HandFrame in `so101_surgical_sim.usd`;
+- `rl/stage_a_path.npz`;
+- `rl/assets/hand_placed.usda`.
+
+Then check the placement in Isaac Sim with `python util/check_placement_in_isaac.py`, and train the Isaac Lab task `IsaacContrib-Incision-StageA-TwoStroke-SO101` as described in **[rl/README.md](rl/README.md)**. Planner details, results and the 5-DoF limitation are in [docs/SIMULATION.md](docs/SIMULATION.md#hand-placement-planner).
+
+> The scene now uses the planned hand pose. The MR-MPCC runner and its warm start below were made for the original pose, (0, −0.210, 0.0299) m with no rotation. To reproduce them, restore that pose on `/World/HandFrame` first, for example from `git show main:so101_surgical_sim.usd`.
+
 ## Run MR-MPCC in Isaac Sim
 
 Use the bundled ellipse for the first run. The runner loads [the fitted reference](util/mpcc_data/surface_path_drag_refit.json) and [the depth-checked joint warm start](util/mpcc_data/contour_drag_clearance_seed.csv) from `util/mpcc_data/`.
@@ -313,6 +340,14 @@ The current tool USD shows the scalpel handle, with `tool_tip` marking its far e
 | [`scalpel_depth.py`](util/scalpel_depth.py) | Imported by the runner to load the active scalpel mesh and check its depth against the hand. |
 | [`so101_mpcc.py`](util/so101_mpcc.py) | Imported by the runner. Solves for bounded joint and progress increments from the measured state. |
 | [`run_mpcc_in_isaac.py`](util/run_mpcc_in_isaac.py) | The Script Editor entry point. Connects the solver, reference, drive feedback, and depth monitor to Isaac Sim physics and logs the run. |
+| [`blade_frame.py`](util/blade_frame.py) | URDF kinematics of the SO-101 (exact against USD/PhysX), blade frame and bevel/lean/edge-yaw metrics, closed-form planar IK. Tests: `python -m pytest util/tests -q`. |
+| [`hand_geometry.py`](util/hand_geometry.py) | Hand surface samples, normals, signed distance, support profile, and the forearm capsule (cached in `mpcc_data/hand_geometry.npz`). |
+| [`plan_placement.py`](util/plan_placement.py) | Hand placement planner: contour JSON in, best HandFrame pose and both stroke trajectories out. |
+| [`apply_placement.py`](util/apply_placement.py) | Writes a placement to `/World/HandFrame` (scene file or open stage) and checks the hand's support. |
+| [`prepare_contour.py`](util/prepare_contour.py) | One command: plan, apply, then regenerate the RL data and the placed-hand asset. |
+| [`check_placement_in_isaac.py`](util/check_placement_in_isaac.py) | Isaac Sim check: PhysX tool tip against the planner's FK and apex A (< 1 mm), with blade angles. |
+| [`make_contour_variant.py`](util/make_contour_variant.py) | Scales, shifts or rotates a contour on the hand surface (planner smoke tests). |
+| [`fetch_robot_asset.py`](util/fetch_robot_asset.py) | Mirrors NVIDIA's robot USD locally for offline tools and tests (`SO101_ROBOT_USD`). |
 | [`scene_report.py`](util/scene_report.py) and [`clean_scene.py`](util/clean_scene.py) | Existing scene tools. Run the reporter in Script Editor to inspect placement. The cleanup utility creates a separate USD from an input and output path. |
 
 ## Next steps

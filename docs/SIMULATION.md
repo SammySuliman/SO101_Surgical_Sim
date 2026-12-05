@@ -21,13 +21,14 @@ This document describes the current Isaac Sim scene, `so101_surgical_sim.usd`: t
 6. [Robot: SO-101](#robot-so-101)
 7. [Scalpel and tool tip](#scalpel-and-tool-tip)
 8. [Hand and HandFrame](#hand-and-handframe)
-9. [Table](#table)
-10. [Floor, physics and lighting](#floor-physics-and-lighting)
-11. [Asset files](#asset-files)
-12. [Incision path file](#incision-path-file)
-13. [Checking the scene](#checking-the-scene)
-14. [Working with the scene](#working-with-the-scene)
-15. [Known limitations](#known-limitations)
+9. [Hand placement planner](#hand-placement-planner)
+10. [Table](#table)
+11. [Floor, physics and lighting](#floor-physics-and-lighting)
+12. [Asset files](#asset-files)
+13. [Incision path file](#incision-path-file)
+14. [Checking the scene](#checking-the-scene)
+15. [Working with the scene](#working-with-the-scene)
+16. [Known limitations](#known-limitations)
 
 ---
 
@@ -294,7 +295,18 @@ The blades are not scaled with the handle. Each would be about 6 mm long and sit
 
 *Figure 4: The hand in `HandFrame` coordinates. Colour is height above the tabletop.*
 
-**HandFrame** (`/World/HandFrame`) is a plain Xform: origin at (0, −0.210, 0.0299) in world, on the tabletop, with no rotation and scale 1. The hand is a child of it.
+**HandFrame** (`/World/HandFrame`) is a plain Xform and the hand is a child of it. Its pose is set by the hand placement planner (see [Hand placement planner](#hand-placement-planner)) and written as a single `xformOp:transform` (4×4, rotation and translation, scale 1) by `util/apply_placement.py`. The current scene uses `util/mpcc_data/placement_current.json`:
+
+| | Value |
+|---|---|
+| Position (world, m) | (0.0345, −0.3627, 0.0774) |
+| Rotation | yaw −90°, pitch 7°, roll −80° (R = Rz·Rx·Ry): the hand lies on its side |
+| Quaternion (w, x, y, z) | (0.51292, −0.42060, −0.48674, −0.56841) |
+| Support | the hand's lowest point rests on the tabletop (0.000 mm); the forearm needs a 41 mm support |
+
+The original pose (origin (0, −0.210, 0.0299), no rotation) is the "baseline" in the placement JSON. On that pose the blade cannot stay square to the skin (42° bevel). The legacy RL task and the old MPCC warm start still use it.
+
+The tables below give the hand **inside** HandFrame. They do not depend on the placement.
 
 - **To move the hand,** move `HandFrame`.
 - **Express incision paths in `HandFrame`,** so they move with the hand.
@@ -309,11 +321,78 @@ The blades are not scaled with the handle. Each would be about 6 mm long and sit
 | Lowest point | thumb tip, at z = 0 (touching the tabletop) |
 | Heights of other parts above the tabletop | palm underside ≈ 5.5 mm · wrist end ≈ 10 mm · four fingers ≈ 17 mm |
 
-In world coordinates the hand occupies x ∈ [−0.046, 0.046], y ∈ [−0.302, −0.118], z ∈ [0.030, 0.071]. Its +y end is 0.069 m in front of the robot base's front edge. Its centre is about 0.157 m horizontally from the `shoulder_lift` axis.
+With the current placement the hand occupies x ∈ [−0.059, 0.124], y ∈ [−0.356, −0.323], z ∈ [0.030, 0.119] in world coordinates. In the original unrotated pose it occupied x ∈ [−0.046, 0.046], y ∈ [−0.302, −0.118], z ∈ [0.030, 0.071].
 
 **Physics.** The hand has no collision and no rigid body. It never moves, and nothing in the simulation can touch it. Contact and cutting depth have to be computed geometrically, for example from the scalpel tip's position relative to the hand surface.
 
 **Mesh.** The hand is one skin surface with 336,060 vertices and about 500,000 triangles. It is split into six meshes, `CL_Body3_10_CL_Body3_10_0` … `_0_5`, each with at most 65,533 vertices. The split comes from the source OBJ. All six pieces span the whole hand; they are **not** anatomical layers. All six use one grey OmniPBR material (`/World/Looks/CL_Body3_10`, diffuse 0.735).
+
+---
+
+## Hand placement planner
+
+`util/plan_placement.py` takes an incision contour (JSON, in HandFrame) and returns the best physically sensible HandFrame pose for the agreed cut. It needs only numpy and scipy:
+
+```
+python util/plan_placement.py util/mpcc_data/surface_path_drag_refit.json --out util/mpcc_data/placement_current.json
+python util/apply_placement.py util/mpcc_data/placement_current.json --in-place     # writes HandFrame into the scene
+python util/prepare_contour.py <contour.json>                                      # plan + apply + RL data, in one go
+```
+
+**The cut.** The cut is two strokes, both from apex A to apex B, one along each side of the closed contour. Along each stroke:
+- the blade is square to the skin, with bevel ≤ 10°;
+- the edge leads, with edge yaw ≤ 10° from the direction of travel;
+- the handle leans ≤ 30° along the direction of travel.
+
+The tip is on the contour to within 0.1 mm at every sample. The apexes are chosen so the two strokes turn through similar amounts.
+
+**Blade model** (`util/blade_frame.py`). The handle axis is h = gripper −z. The edge is e = gripper·(cos c, sin c, 0), where c, the blade mounting angle, is chosen by the planner. The skin normal is n, the travel heading t is a chord over a 5 mm window (the drawn contour is jittery), and b = n × t. From these:
+- bevel = asin(h·b);
+- lean = asin(h·t);
+- edge yaw = the in-plane angle of e from t.
+
+The kinematics come from the SO-101 URDF (`util/so101_urdf/`). They are exact against the USD/PhysX articulation, with the base and gripper offsets given in `blade_frame.py`; `util/tests` checks this.
+
+**Placement rules.**
+1. The hand may have any rotation and sit anywhere on the table.
+2. The hand's lowest point rests on the tabletop or on a support ≤ 76.2 mm high.
+3. The forearm, modelled as a capsule of radius 30 mm and length 250 mm from the wrist end, and the hand must not intersect the robot at any configuration along the strokes. Clearance is checked against voxelised robot links and the scalpel handle.
+4. The hand is rigid.
+
+**Search.**
+1. An orientation screen over 3,024 rotations, with a support check.
+2. A reach screen with closed-form planar IK for the three parallel joints.
+3. Pointwise IK at 36 contour points.
+4. Local refinement.
+5. Continuation of the full strokes with task-priority IK: position first, then orientation in the 2-D null space, with joint-limit and continuity terms. This runs over 3 apex choices × both directions, followed by a clearance check.
+6. Stroke-level refinement.
+
+It takes about 2 minutes on one CPU core.
+
+**Output** (`so101.hand_placement.v1`) has these fields:
+- `hand_frame`: position, quaternion, Euler angles and 4×4 matrix;
+- `support`: hand and forearm support heights;
+- `apex` and `blade.mounting_angle_deg`;
+- `strokes`: per stroke, the starting joints and a full joint trajectory with bevel, lean and edge yaw per sample;
+- `clearance`, `alternatives`, and `baseline_current_scene` (the old pose, evaluated).
+
+The planner exits with status 2 and lists the violations if nothing feasible is found.
+
+**Current contour.**
+
+| Metric | Stroke 1 | Stroke 2 |
+|---|---|---|
+| Length | 45.8 mm | 45.8 mm |
+| Bevel max / mean | 7.5° / 1.2° | 8.2° / 2.0° |
+| Lean max | 11.1° | 10.6° |
+| Edge yaw max | 0.19° | 0.22° |
+| Smallest joint-limit margin | 20.5° | 18.6° |
+
+Clearance: hand 12.4 mm, forearm 42.3 mm, tabletop 18.8 mm.
+
+**Check in Isaac Sim.** `python util/check_placement_in_isaac.py` puts the PhysX articulation at each stroke's starting joints. It checks the tool tip against the planner's FK and against apex A (< 1 mm) and prints bevel, lean and edge yaw.
+
+**Limitation: 5 DoF.** `shoulder_lift`, `elbow_flex` and `wrist_flex` are parallel, so the handle always lies in the vertical plane through the pan axis (within 0.18 mm). For a given tip position only one orientation DoF is free (the pitch in that plane) besides `wrist_roll`. A square blade along a curved contour therefore needs `wrist_roll` to sweep about 180° per stroke, and bevel can be held only within a few degrees, not exactly. This is why the hand's placement matters so much, and why the planner searches the hand pose rather than the robot's.
 
 ---
 
@@ -428,8 +507,9 @@ Run `util/scene_report.py` in Isaac Sim (see the [README](../README.md#running-t
 
 - **No blade.** The scalpel is only its handle, and `tool_tip` marks the handle's far end.
 - **Hand is a rigid visual mesh.** It has no collision and no skin or tissue layers. Cutting must be modelled geometrically.
-- **Hand contact.** Only the thumb tip touches the table; the palm and fingers sit 5–17 mm above it.
+- **Hand contact.** In the planned pose the hand rests on its lowest point and the forearm on a notional support (41 mm); neither support is modelled in the scene.
+- **5-DoF arm.** The blade cannot be held exactly square along a curved contour (see [Hand placement planner](#hand-placement-planner)).
 - **Hand mesh is heavy** (about 500k triangles). It isn't suitable as a collision shape without simplification.
 - **`surface_path.npy`** does not line up with the current hand placement.
-- **Reach** from the robot to the incision area hasn't been checked by moving the arm. The hand's centre is about 0.157 m from the `shoulder_lift` axis horizontally, a rough estimate of a comfortable reach with the scalpel pointing down.
+- **Reach** is now checked by the placement planner (offline URDF kinematics) and, in Isaac Sim, by `util/check_placement_in_isaac.py`.
 - **Physics settings** are Isaac Sim defaults; nothing has been tuned.
