@@ -136,11 +136,14 @@ def _update(env) -> SimpleNamespace:
 # --- events ---------------------------------------------------------------
 
 
-def reset_at_stroke_start(env, env_ids: torch.Tensor, start_fraction_max: float = 0.0):
+def reset_at_stroke_start(env, env_ids: torch.Tensor, start_fraction_max: float = 0.0,
+                          gripper_rad: float | None = None):
     """Start a stroke (1 or 2, at random) at apex A with the planner's joints.
 
     ``start_fraction_max`` > 0 starts at a random point within that fraction of the stroke
     (a curriculum option; 0 = always at apex A, as agreed).
+    ``gripper_rad`` (play mode only) closes the jaw to that angle so it looks like it holds the handle;
+    the jaw is not part of the action and does not move the tool tip (the tip is fixed to the gripper link).
     """
     st = _st(env)
     robot = env.scene["robot"]
@@ -150,6 +153,8 @@ def reset_at_stroke_start(env, env_ids: torch.Tensor, start_fraction_max: float 
     idx = (torch.rand(len(env_ids), device=env.device) * start_fraction_max * (st.n - 1)).long()
     q = robot.data.default_joint_pos.torch[env_ids].clone()
     q[:, st.arm] = st.joints[stroke, idx]
+    if gripper_rad is not None:
+        q[:, robot.find_joints("gripper")[0][0]] = gripper_rad
     robot.write_joint_position_to_sim_index(position=q, env_ids=env_ids)
     robot.write_joint_velocity_to_sim_index(velocity=torch.zeros_like(q), env_ids=env_ids)
     robot.set_joint_position_target_index(target=q, env_ids=env_ids)

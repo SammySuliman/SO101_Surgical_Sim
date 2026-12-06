@@ -149,6 +149,8 @@ class SO101IncisionStageATwoStrokeEnvCfg(ManagerBasedRLEnvCfg):
     def play_mode(self):
         super().play_mode()
         self.scene.num_envs = 4
+        # close the jaw on the scalpel handle (looks only; the jaw is not actuated and does not move the tip)
+        self.events.reset_at_stroke_start.params["gripper_rad"] = -0.035
         # drawing only (no physics); redrawn every step
         self.events.draw = EventTerm(func=visuals.draw, mode="interval", interval_range_s=(0.0, 0.0),
                                      is_global_time=True)

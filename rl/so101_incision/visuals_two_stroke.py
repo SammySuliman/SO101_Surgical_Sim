@@ -5,7 +5,8 @@ same state as the MDP (env._stage_a2) and the same tip offset and blade mounting
 drawn blade edge passes exactly through the task's tool tip. Nothing here changes rewards,
 observations or the scalpel geometry used by the task.
 
-  grey rod      scalpel handle: gripper -z, z = -43 ... -150 mm in the gripper frame (as in the scene)
+  grey rod      scalpel handle: gripper -z, z = -43 ... -150 mm in the gripper frame (as in the scene);
+                radius 5.5 mm so the jaws (closed to -2 deg in play mode, ~6.9 mm from the axis) grip it
   silver plate  blade: 10 mm along the handle, 4 mm wide, its cutting edge on the tip (red strip)
   red dot       tool tip (the point the task tracks)
   green dots    current stroke on the skin; grey dots the other stroke
@@ -34,7 +35,7 @@ def _markers() -> VisualizationMarkers:
     cfg = VisualizationMarkersCfg(
         prim_path="/Visuals/so101_scalpel",
         markers={
-            "handle": sim_utils.CylinderCfg(radius=0.004, height=HANDLE_LENGTH, axis="Z",
+            "handle": sim_utils.CylinderCfg(radius=0.0055, height=HANDLE_LENGTH, axis="Z",
                                             visual_material=_material((0.45, 0.45, 0.5))),
             "blade": sim_utils.CuboidCfg(size=(BLADE_LEN, BLADE_WIDTH, BLADE_THICK),
                                          visual_material=_material((0.85, 0.85, 0.9), metallic=0.8)),
