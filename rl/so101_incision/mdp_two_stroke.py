@@ -60,6 +60,7 @@ def _st(env) -> SimpleNamespace:
         stroke=torch.zeros(n_env, dtype=torch.long, device=dev),
         idx=torch.zeros(n_env, dtype=torch.long, device=dev),
         start_idx=torch.zeros(n_env, dtype=torch.long, device=dev),
+        reset_step=torch.zeros(n_env, dtype=torch.long, device=dev),
         ref=torch.zeros(n_env, dtype=torch.long, device=dev),
         ref_dist=torch.zeros(n_env, device=dev),
         delta=torch.zeros(n_env, device=dev),
@@ -112,8 +113,9 @@ def _update(env) -> SimpleNamespace:
     new = cand.gather(1, k[:, None]).squeeze(1)
     st.delta = (new - st.idx).float()
     st.idx, st.dist = new, dist
-    # moving reference point: where the tip should be by now at the target speed
-    elapsed = env.episode_length_buf.float() * REF_INDICES_PER_STEP
+    # moving reference point: where the tip should be by now at the target speed. Its clock is our own
+    # (steps since this env's last reset), not episode_length_buf, which RSL-RL randomizes at start.
+    elapsed = (env.common_step_counter - st.reset_step).clamp(min=0).float() * REF_INDICES_PER_STEP
     st.ref = (st.start_idx + elapsed.long()).clamp(max=st.n - 1)
     st.ref_dist = (st.target[st.stroke, st.ref] - tip).norm(dim=-1)
     st.height = ((tip - st.surface[st.stroke, new]) * st.normal[st.stroke, new]).sum(-1)
@@ -150,6 +152,7 @@ def reset_at_stroke_start(env, env_ids: torch.Tensor, start_fraction_max: float 
     st.stroke[env_ids] = stroke
     st.idx[env_ids] = idx
     st.start_idx[env_ids] = idx
+    st.reset_step[env_ids] = env.common_step_counter
     st.ref[env_ids] = idx
     st.delta[env_ids] = 0.0
     st.dist[env_ids] = 0.0
