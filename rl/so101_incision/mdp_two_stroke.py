@@ -202,9 +202,14 @@ def path_obs(env) -> torch.Tensor:
 
 
 def progress(env, sigma: float, max_indices_per_step: float) -> torch.Tensor:
-    """Indices advanced this step (capped at the target speed), gated by closeness to the path."""
+    """Indices advanced this step (capped at the target speed), gated by closeness to the path.
+
+    Forward progress made while the tip is already ahead of the moving reference earns nothing, so
+    running faster than the target speed (rushing the end of the stroke) does not pay."""
     st = _update(env)
-    return st.delta.clamp(-10, max_indices_per_step) * torch.exp(-st.dist / sigma)
+    step = st.delta.clamp(-10, max_indices_per_step)
+    step = torch.where((st.idx > st.ref) & (step > 0), torch.zeros_like(step), step)
+    return step * torch.exp(-st.dist / sigma)
 
 
 def tracking(env, sigma: float) -> torch.Tensor:

@@ -93,7 +93,7 @@ The legacy task runs as before, with `--task IsaacContrib-Incision-StageA-SO101`
   | Term | Weight / value |
   |---|---|
   | Tracking of the **moving reference**, exp(−d/3 mm) | 1 |
-  | Progress (capped at 3 mm/s, gated by distance) | 3 |
+  | Progress (capped at 3 mm/s, gated by distance; nothing while ahead of the moving reference) | 3 |
   | Squared penalty below 1 mm height | −0.5 |
   | (bevel/10°)² | −0.5 |
   | (edge yaw/10°)² | −0.5 |
