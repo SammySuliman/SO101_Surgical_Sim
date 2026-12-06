@@ -61,6 +61,10 @@ def _st(env) -> SimpleNamespace:
         idx=torch.zeros(n_env, dtype=torch.long, device=dev),
         start_idx=torch.zeros(n_env, dtype=torch.long, device=dev),
         reset_step=torch.zeros(n_env, dtype=torch.long, device=dev),
+        ep_steps=torch.zeros(n_env, device=dev),  # per-episode stats (see episode_stats)
+        ep_bevel_sum=torch.zeros(n_env, device=dev),
+        ep_bevel_max=torch.zeros(n_env, device=dev),
+        ep_lag_max=torch.zeros(n_env, device=dev),
         ref=torch.zeros(n_env, dtype=torch.long, device=dev),
         ref_dist=torch.zeros(n_env, device=dev),
         delta=torch.zeros(n_env, device=dev),
@@ -153,6 +157,8 @@ def reset_at_stroke_start(env, env_ids: torch.Tensor, start_fraction_max: float 
     st.idx[env_ids] = idx
     st.start_idx[env_ids] = idx
     st.reset_step[env_ids] = env.common_step_counter
+    for buf in (st.ep_steps, st.ep_bevel_sum, st.ep_bevel_max, st.ep_lag_max):
+        buf[env_ids] = 0.0
     st.ref[env_ids] = idx
     st.delta[env_ids] = 0.0
     st.dist[env_ids] = 0.0
@@ -213,8 +219,36 @@ def too_low(env, floor: float) -> torch.Tensor:
 
 
 def bevel_penalty(env, scale_deg: float) -> torch.Tensor:
-    """(bevel / scale)^2: 1 at the scale angle."""
-    return (torch.rad2deg(_update(env).bevel) / scale_deg) ** 2
+    """(bevel / scale)^2: 1 at the scale angle. Also accumulates the per-episode stats: the reward
+    manager calls this exactly once per step (zero-weight terms are skipped, so they cannot log)."""
+    st = _update(env)
+    bevel = torch.rad2deg(st.bevel.abs())
+    st.ep_steps += 1
+    st.ep_bevel_sum += bevel
+    st.ep_bevel_max = torch.maximum(st.ep_bevel_max, bevel)
+    st.ep_lag_max = torch.maximum(st.ep_lag_max, (st.ref - st.idx).float() * 0.18)
+    return (torch.rad2deg(st.bevel) / scale_deg) ** 2
+
+
+def episode_stats(env, env_ids) -> dict:
+    """Curriculum-manager hook used only for logging (TensorBoard: Curriculum/episode_stats/*).
+
+    Runs at the start of a reset, so ``st`` still holds the finished episodes' final state."""
+    st = getattr(env, "_stage_a2", None)
+    if st is None or env_ids is None or len(env_ids) == 0:
+        return {}
+    if isinstance(env_ids, slice):
+        env_ids = torch.arange(env.num_envs, device=env.device)
+    frac = (st.idx[env_ids] - st.start_idx[env_ids]).float() / (st.n - 1)
+    steps = st.ep_steps[env_ids].clamp(min=1)
+    return {
+        "stroke_fraction": frac.mean().item(),
+        "stroke_complete": (st.idx[env_ids] >= st.n - 3).float().mean().item(),
+        "mean_abs_bevel_deg": (st.ep_bevel_sum[env_ids] / steps).mean().item(),
+        "max_abs_bevel_deg": st.ep_bevel_max[env_ids].mean().item(),
+        "max_lag_mm": st.ep_lag_max[env_ids].mean().item(),
+        "final_lag_mm": ((st.ref[env_ids] - st.idx[env_ids]).float() * 0.18).mean().item(),
+    }
 
 
 def edge_penalty(env, scale_deg: float) -> torch.Tensor:

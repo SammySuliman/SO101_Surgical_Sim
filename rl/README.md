@@ -52,9 +52,13 @@ python util/prepare_contour.py util/mpcc_data/surface_path_drag_refit.json
    uv run --extra isaacsim isaaclab train --rl_library rsl_rl --task IsaacContrib-Incision-StageA-TwoStroke-SO101 --num_envs 2048 physics=isaacsim_physx
    ```
    Logs go to `logs/rsl_rl/so101_incision_stage_a_two_stroke/`. Watch these in TensorBoard:
-   - `Episode_Reward/stroke_progress`: the fraction of a stroke completed;
-   - `Episode_Reward/abs_bevel_deg`: |bevel| in degrees (Isaac Lab logs the episode sum divided by the episode length);
+   - `Curriculum/episode_stats/stroke_fraction`: the fraction of the stroke covered per episode;
+   - `Curriculum/episode_stats/stroke_complete`: the share of episodes that finish the stroke;
+   - `Curriculum/episode_stats/mean_abs_bevel_deg` and `max_abs_bevel_deg`;
+   - `Curriculum/episode_stats/max_lag_mm`: how far the tip falls behind the moving reference;
    - `Episode_Termination/*`: why episodes end.
+
+   The `Curriculum/` group is only a logging hook; the task has no curriculum.
 6. **Play** with the placed hand visible:
    ```
    uv run --extra isaacsim isaaclab play --rl_library rsl_rl --task IsaacContrib-Incision-StageA-TwoStroke-SO101 --num_envs 4 physics=isaacsim_physx
@@ -67,7 +71,7 @@ The legacy task runs as before, with `--task IsaacContrib-Incision-StageA-SO101`
 
 - **Episode:** one stroke, stroke 1 or 2 at random, from apex A to apex B. The episode lasts 20 s; at the 3 mm/s target speed a 46 mm stroke takes about 15 s.
 - **Reset:** the planner's starting joints for that stroke. The tip is **on** the contour at apex A (0.000 mm in the offline FK), with bevel 0°, edge yaw 0° and the edge leading. The policy has to lift to the 2 mm path first. `reset_at_stroke_start(start_fraction_max=…)` can start episodes partway along a stroke, as a curriculum option; it is off by default.
-- **Action:** small changes to the 5 arm joint positions (scale 0.01 rad), with the gripper locked. The robot is `SO101_HIGH_PD_CFG`, which has no gravity and stiff PD control.
+- **Action:** small changes to the 5 arm joint positions (scale 0.03 rad per step), with the gripper locked. At 3 mm/s the planned strokes need up to 0.027 rad per step on `wrist_roll`, and the earlier 0.01 rad was too small for 18% of stroke 1 and 61% of stroke 2. The robot is `SO101_HIGH_PD_CFG`, which has no gravity and stiff PD control.
 - **Observation:** joint positions and velocities, the last action, then:
   - vectors from the tip to 5 path points ahead (0.9–7 mm) and the current error;
   - the skin normal and the blade heading;

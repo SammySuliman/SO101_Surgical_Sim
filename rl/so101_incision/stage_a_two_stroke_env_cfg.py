@@ -14,6 +14,7 @@ import isaaclab.envs.mdp as base_mdp
 import isaaclab.sim as sim_utils
 from isaaclab.assets import ArticulationCfg, AssetBaseCfg
 from isaaclab.envs import ManagerBasedRLEnvCfg
+from isaaclab.managers import CurriculumTermCfg as CurrTerm
 from isaaclab.managers import EventTermCfg as EventTerm
 from isaaclab.managers import ObservationGroupCfg as ObsGroup
 from isaaclab.managers import ObservationTermCfg as ObsTerm
@@ -53,8 +54,9 @@ class TwoStrokeSceneCfg(InteractiveSceneCfg):
 
 @configclass
 class ActionsCfg:
-    # 0.01 rad/step: the wrist roll needs up to ~25 deg per mm of travel along the strokes
-    arm = base_mdp.RelativeJointPositionActionCfg(asset_name="robot", joint_names=ARM, scale=0.01,
+    # 0.03 rad/step: at 3 mm/s the planned strokes need up to 0.027 rad/step on wrist_roll and ~0.019 on
+    # elbow/wrist_flex (0.01 was too small: 18% / 61% of strokes 1 / 2 could not keep up)
+    arm = base_mdp.RelativeJointPositionActionCfg(asset_name="robot", joint_names=ARM, scale=0.03,
                                                   preserve_order=True)
 
 
@@ -96,8 +98,6 @@ class RewardsCfg:
     success = RewTerm(func=mdp.success, weight=20.0 / CONTROL_DT)  # +20 once per completed stroke
     failed = RewTerm(func=base_mdp.is_terminated_term, weight=-5.0 / CONTROL_DT,  # -5 once
                      params={"term_keys": ["off_path", "below_skin", "bevel_exceeded", "edge_lost", "fell_behind"]})
-    stroke_progress = RewTerm(func=mdp.progress_metric, weight=0.0)  # logging only
-    abs_bevel_deg = RewTerm(func=mdp.bevel_metric, weight=0.0)  # logging only
 
 
 @configclass
@@ -114,6 +114,12 @@ class TerminationsCfg:
 
 
 @configclass
+class CurriculumCfg:
+    # logging only: per-episode stroke fraction, completion, bevel and lag (Curriculum/episode_stats/*)
+    episode_stats = CurrTerm(func=mdp.episode_stats)
+
+
+@configclass
 class TwoStrokePhysicsCfg(PresetCfg):
     isaacsim_physx: PhysxCfg = PhysxCfg()
     default = isaacsim_physx
@@ -127,6 +133,7 @@ class SO101IncisionStageATwoStrokeEnvCfg(ManagerBasedRLEnvCfg):
     rewards: RewardsCfg = RewardsCfg()
     terminations: TerminationsCfg = TerminationsCfg()
     events: EventCfg = EventCfg()
+    curriculum: CurriculumCfg = CurriculumCfg()
     sim: SimulationCfg = SimulationCfg(physics=TwoStrokePhysicsCfg(), dt=0.01)
 
     def __post_init__(self):
