@@ -63,6 +63,12 @@ python util/prepare_contour.py util/mpcc_data/surface_path_drag_refit.json
    ```
    uv run --extra isaacsim isaaclab play --rl_library rsl_rl --task IsaacContrib-Incision-StageA-TwoStroke-SO101 --num_envs 4 physics=isaacsim_physx
    ```
+   Play mode also draws visual markers. They are drawing only, with no physics, and they change nothing in the task (`so101_incision/visuals_two_stroke.py`):
+   - a stand-in scalpel: a grey handle and a silver blade whose red cutting edge ends at the task's tool tip;
+   - the tip, as a red dot;
+   - the current stroke, as green dots on the skin, and the other stroke in grey;
+   - the moving reference, as a yellow dot.
+
    The hand asset defaults to `rl/assets/hand_placed.usda` next to the data file. Override it with `STAGE_A2_HAND_USD`.
 
 The legacy task runs as before, with `--task IsaacContrib-Incision-StageA-SO101`. `STAGE_A_PATH` defaults to `rl/legacy/stage_a_path_v1.npz`.

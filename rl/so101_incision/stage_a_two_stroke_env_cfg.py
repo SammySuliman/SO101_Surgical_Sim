@@ -28,6 +28,7 @@ from isaaclab.visualizers import VisualizerCfg
 from isaaclab_tasks.utils import PresetCfg
 
 from . import mdp_two_stroke as mdp
+from . import visuals_two_stroke as visuals
 
 from isaaclab_assets.robots.so101 import SO101_HIGH_PD_CFG  # isort: skip
 
@@ -80,6 +81,7 @@ class ObservationsCfg:
 class EventCfg:
     reset_at_stroke_start = EventTerm(func=mdp.reset_at_stroke_start, mode="reset",
                                       params={"start_fraction_max": 0.0})
+    draw: EventTerm | None = None  # play mode only: stand-in scalpel, path and reference (visuals_two_stroke.py)
 
 
 @configclass
@@ -147,6 +149,9 @@ class SO101IncisionStageATwoStrokeEnvCfg(ManagerBasedRLEnvCfg):
     def play_mode(self):
         super().play_mode()
         self.scene.num_envs = 4
+        # drawing only (no physics); redrawn every step
+        self.events.draw = EventTerm(func=visuals.draw, mode="interval", interval_range_s=(0.0, 0.0),
+                                     is_global_time=True)
         hand_usd = os.environ.get("STAGE_A2_HAND_USD", str(mdp.repo_root() / "rl" / "assets" / "hand_placed.usda"))
         if os.path.isfile(hand_usd):
             self.scene.hand = AssetBaseCfg(prim_path="{ENV_REGEX_NS}/Hand", spawn=sim_utils.UsdFileCfg(usd_path=hand_usd))

@@ -1,0 +1,86 @@
+"""Play-mode visuals for the two-stroke task: a stand-in scalpel, the stroke path and the moving reference.
+
+Drawing only (VisualizationMarkers: no physics, no collision, no effect on the task). It reads the
+same state as the MDP (env._stage_a2) and the same tip offset and blade mounting angle, so the
+drawn blade edge passes exactly through the task's tool tip. Nothing here changes rewards,
+observations or the scalpel geometry used by the task.
+
+  grey rod      scalpel handle: gripper -z, z = -43 ... -150 mm in the gripper frame (as in the scene)
+  silver plate  blade: 10 mm along the handle, 4 mm wide, its cutting edge on the tip (red strip)
+  red dot       tool tip (the point the task tracks)
+  green dots    current stroke on the skin; grey dots the other stroke
+  yellow dot    moving reference (2 mm above the skin, advancing at 3 mm/s)
+"""
+
+import torch
+
+import isaaclab.sim as sim_utils
+from isaaclab.markers import VisualizationMarkers, VisualizationMarkersCfg
+from isaaclab.utils.math import quat_apply, quat_from_matrix
+
+from . import mdp_two_stroke as mdp
+
+HANDLE_CENTRE = (-0.0022, -0.0007, -0.0965)  # gripper frame; handle z from -0.043 to -0.150
+HANDLE_LENGTH = 0.107
+BLADE_LEN, BLADE_WIDTH, BLADE_THICK = 0.010, 0.004, 0.0004
+PATH_STRIDE = 4  # draw every 4th path point (~0.7 mm apart)
+
+
+def _material(rgb, metallic=0.0):
+    return sim_utils.PreviewSurfaceCfg(diffuse_color=rgb, metallic=metallic)
+
+
+def _markers() -> VisualizationMarkers:
+    cfg = VisualizationMarkersCfg(
+        prim_path="/Visuals/so101_scalpel",
+        markers={
+            "handle": sim_utils.CylinderCfg(radius=0.004, height=HANDLE_LENGTH, axis="Z",
+                                            visual_material=_material((0.45, 0.45, 0.5))),
+            "blade": sim_utils.CuboidCfg(size=(BLADE_LEN, BLADE_WIDTH, BLADE_THICK),
+                                         visual_material=_material((0.85, 0.85, 0.9), metallic=0.8)),
+            "edge": sim_utils.CuboidCfg(size=(BLADE_LEN, 0.0006, 0.0008), visual_material=_material((0.9, 0.1, 0.1))),
+            "tip": sim_utils.SphereCfg(radius=0.0008, visual_material=_material((1.0, 0.0, 0.0))),
+            "path_on": sim_utils.SphereCfg(radius=0.0004, visual_material=_material((0.1, 0.8, 0.2))),
+            "path_off": sim_utils.SphereCfg(radius=0.0003, visual_material=_material((0.5, 0.5, 0.5))),
+            "ref": sim_utils.SphereCfg(radius=0.0012, visual_material=_material((1.0, 0.85, 0.0))),
+        },
+    )
+    return VisualizationMarkers(cfg)
+
+
+def draw(env, env_ids=None):
+    """Event term (mode="interval", every step, play mode only): redraw all markers."""
+    st = mdp._update(env)
+    if not hasattr(st, "vis"):
+        st.vis = _markers()
+        st.vis_path_idx = torch.arange(0, st.n, PATH_STRIDE, device=env.device)
+    robot = env.scene["robot"].data
+    origin = env.scene.env_origins  # (E, 3)
+    g_pos = robot.body_pos_w.torch[:, st.body]
+    q = robot.body_quat_w.torch[:, st.body]
+    n_env = q.shape[0]
+
+    tip = g_pos + quat_apply(q, st.offset)
+    h = quat_apply(q, st.handle_axis)  # handle direction, toward the tip
+    e = quat_apply(q, st.edge_axis)  # cutting-edge direction
+    w = torch.cross(h, e, dim=-1)
+    blade_q = quat_from_matrix(torch.stack([h, e, w], dim=-1))  # local x = h, y = e, z = h x e
+    handle_c = g_pos + quat_apply(q, torch.tensor(HANDLE_CENTRE, device=env.device).expand(n_env, 3))
+    blade_c = tip - 0.5 * BLADE_LEN * h - 0.5 * BLADE_WIDTH * e  # edge face (+e side) passes through the tip
+    edge_c = tip - 0.5 * BLADE_LEN * h
+
+    # path dots: current stroke green, other stroke grey (on the skin surface)
+    k = st.vis_path_idx
+    on = st.surface[st.stroke][:, k] + origin[:, None]  # (E, K, 3)
+    off = st.surface[1 - st.stroke][:, k] + origin[:, None]
+    ref = st.target[st.stroke, st.ref] + origin
+    n_path = k.numel()
+
+    trans = torch.cat([handle_c, blade_c, edge_c, tip, on.reshape(-1, 3), off.reshape(-1, 3), ref])
+    quat_path = q[:, None].expand(n_env, n_path, 4).reshape(-1, 4)  # orientation irrelevant for spheres
+    orient = torch.cat([q, blade_q, blade_q, q, quat_path, quat_path, q])
+    idx = torch.cat([
+        torch.full((n_env,), 0), torch.full((n_env,), 1), torch.full((n_env,), 2), torch.full((n_env,), 3),
+        torch.full((n_env * n_path,), 4), torch.full((n_env * n_path,), 5), torch.full((n_env,), 6),
+    ]).to(env.device)
+    st.vis.visualize(translations=trans, orientations=orient, marker_indices=idx)
