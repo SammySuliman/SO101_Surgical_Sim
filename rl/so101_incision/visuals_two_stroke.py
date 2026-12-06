@@ -5,9 +5,10 @@ same state as the MDP (env._stage_a2) and the same tip offset and blade mounting
 drawn blade edge passes exactly through the task's tool tip. Nothing here changes rewards,
 observations or the scalpel geometry used by the task.
 
-  grey rod      scalpel handle: gripper -z, z = -43 ... -150 mm in the gripper frame (as in the scene);
-                radius 5.5 mm (the jaw is left at its default; closing it upset the physics)
-  silver plate  blade: 10 mm along the handle, 4 mm wide, its cutting edge on the tip (red strip)
+  grey bar      scalpel handle: flat bar 8 x 2.5 mm, along the handle axis from 43 mm below the gripper
+                origin (as in the scene) to the base of the blade
+  silver point  blade: flat point 10 mm long, 6 mm wide at the base, 0.5 mm thick; its point IS the
+                task's tool tip; the red line marks the cutting edge (the side facing the edge direction)
   red dot       tool tip (the point the task tracks)
   green dots    current stroke on the skin; grey dots the other stroke
   yellow dot    moving reference (2 mm above the skin, advancing at 3 mm/s)
@@ -29,9 +30,11 @@ from isaaclab.utils.math import quat_apply, quat_from_matrix
 
 from . import mdp_two_stroke as mdp
 
-HANDLE_CENTRE = (-0.0022, -0.0007, -0.0965)  # gripper frame; handle z from -0.043 to -0.150
-HANDLE_LENGTH = 0.107
-BLADE_LEN, BLADE_WIDTH, BLADE_THICK = 0.010, 0.004, 0.0004
+TIP_TO_HANDLE_TOP = 0.1498 - 0.043  # handle starts 43 mm below the gripper origin, as in the scene
+HANDLE_WIDTH, HANDLE_THICK = 0.008, 0.0025
+BLADE_LEN, BLADE_HALF_WIDTH, BLADE_THICK = 0.010, 0.003, 0.0005
+HANDLE_LEN = TIP_TO_HANDLE_TOP - BLADE_LEN
+EDGE_LEN = math.hypot(BLADE_LEN, BLADE_HALF_WIDTH)
 PATH_STRIDE = 4  # draw every 4th path point (~0.7 mm apart)
 
 
@@ -43,11 +46,12 @@ def _markers() -> VisualizationMarkers:
     cfg = VisualizationMarkersCfg(
         prim_path="/Visuals/so101_scalpel",
         markers={
-            "handle": sim_utils.CylinderCfg(radius=0.0055, height=HANDLE_LENGTH, axis="Z",
-                                            visual_material=_material((0.45, 0.45, 0.5))),
-            "blade": sim_utils.CuboidCfg(size=(BLADE_LEN, BLADE_WIDTH, BLADE_THICK),
-                                         visual_material=_material((0.85, 0.85, 0.9), metallic=0.8)),
-            "edge": sim_utils.CuboidCfg(size=(BLADE_LEN, 0.0006, 0.0008), visual_material=_material((0.9, 0.1, 0.1))),
+            "handle": sim_utils.CuboidCfg(size=(HANDLE_LEN, HANDLE_WIDTH, HANDLE_THICK),
+                                          visual_material=_material((0.45, 0.45, 0.5))),
+            # a cone flattened to BLADE_THICK (per-instance scale) = a flat pointed blade, apex at +z
+            "blade": sim_utils.ConeCfg(radius=BLADE_HALF_WIDTH, height=BLADE_LEN, axis="Z",
+                                       visual_material=_material((0.85, 0.85, 0.9), metallic=0.8)),
+            "edge": sim_utils.CuboidCfg(size=(EDGE_LEN, 0.0006, 0.0008), visual_material=_material((0.9, 0.1, 0.1))),
             "tip": sim_utils.SphereCfg(radius=0.0008, visual_material=_material((1.0, 0.0, 0.0))),
             "path_on": sim_utils.SphereCfg(radius=0.0004, visual_material=_material((0.1, 0.8, 0.2))),
             "path_off": sim_utils.SphereCfg(radius=0.0003, visual_material=_material((0.5, 0.5, 0.5))),
@@ -111,10 +115,16 @@ def draw(env, env_ids):
     h = quat_apply(q, st.handle_axis)  # handle direction, toward the tip
     e = quat_apply(q, st.edge_axis)  # cutting-edge direction
     w = torch.cross(h, e, dim=-1)
-    blade_q = quat_from_matrix(torch.stack([h, e, w], dim=-1))  # local x = h, y = e, z = h x e
-    handle_c = g_pos + quat_apply(q, torch.tensor(HANDLE_CENTRE, device=env.device).expand(n_env, 3))
-    blade_c = tip - 0.5 * BLADE_LEN * h - 0.5 * BLADE_WIDTH * e  # edge face (+e side) passes through the tip
-    edge_c = tip - 0.5 * BLADE_LEN * h
+    handle_q = quat_from_matrix(torch.stack([h, e, w], dim=-1))  # local x = h (length), y = e (width), z = thickness
+    handle_c = tip - (BLADE_LEN + 0.5 * HANDLE_LEN) * h
+    blade_q = quat_from_matrix(torch.stack([e, w, h], dim=-1))  # cone axis (local z) = h: apex on the tip
+    blade_c = tip - 0.5 * BLADE_LEN * h
+    d = -BLADE_LEN * h + BLADE_HALF_WIDTH * e  # cutting edge: from the tip back to the blade's +e corner
+    d = d / d.norm(dim=-1, keepdim=True)
+    y = e - (e * d).sum(-1, keepdim=True) * d
+    y = y / y.norm(dim=-1, keepdim=True)
+    edge_q = quat_from_matrix(torch.stack([d, y, torch.cross(d, y, dim=-1)], dim=-1))
+    edge_c = tip + 0.5 * EDGE_LEN * d
 
     # path dots: current stroke green, other stroke grey (on the skin surface)
     k = st.vis_path_idx
@@ -125,10 +135,12 @@ def draw(env, env_ids):
 
     trans = torch.cat([handle_c, blade_c, edge_c, tip, on.reshape(-1, 3), off.reshape(-1, 3), ref])
     quat_path = q[:, None].expand(n_env, n_path, 4).reshape(-1, 4)  # orientation irrelevant for spheres
-    orient = torch.cat([q, blade_q, blade_q, q, quat_path, quat_path, q])
+    orient = torch.cat([handle_q, blade_q, edge_q, q, quat_path, quat_path, q])
     idx = torch.cat([
         torch.full((n_env,), 0), torch.full((n_env,), 1), torch.full((n_env,), 2), torch.full((n_env,), 3),
         torch.full((n_env * n_path,), 4), torch.full((n_env * n_path,), 5), torch.full((n_env,), 6),
     ]).to(env.device)
-    st.vis.visualize(translations=trans, orientations=orient, marker_indices=idx)
+    scales = torch.ones_like(trans)
+    scales[n_env:2 * n_env, 1] = BLADE_THICK / (2 * BLADE_HALF_WIDTH)  # flatten the cone into a blade
+    st.vis.visualize(translations=trans, orientations=orient, scales=scales, marker_indices=idx)
     _pace_and_report(env, st, tip - origin)
