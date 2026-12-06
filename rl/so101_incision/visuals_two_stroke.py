@@ -11,7 +11,15 @@ observations or the scalpel geometry used by the task.
   red dot       tool tip (the point the task tracks)
   green dots    current stroke on the skin; grey dots the other stroke
   yellow dot    moving reference (2 mm above the skin, advancing at 3 mm/s)
+
+Play-mode pacing: each step is held to at least step_dt x STAGE_A2_SLOWMO seconds of wall time
+(default 1 = real time; 3 = three times slower). Once per simulated second the terminal shows,
+for env 0: stroke fraction, lag behind the reference, bevel, edge yaw and how far the tip moved.
 """
+
+import math
+import os
+import time
 
 import torch
 
@@ -47,6 +55,30 @@ def _markers() -> VisualizationMarkers:
         },
     )
     return VisualizationMarkers(cfg)
+
+
+def _pace_and_report(env, st, tip):
+    """Hold playback to (slowed) real time and print a short readout once per simulated second."""
+    slowmo = float(os.environ.get("STAGE_A2_SLOWMO", "1"))
+    now = time.perf_counter()
+    last = getattr(st, "vis_wall", None)
+    if last is not None:
+        wait = env.step_dt * slowmo - (now - last)
+        if wait > 0:
+            time.sleep(wait)
+    st.vis_wall = time.perf_counter()
+
+    steps_per_s = max(1, round(1.0 / env.step_dt))
+    st.vis_count = getattr(st, "vis_count", 0) + 1
+    if st.vis_count % steps_per_s == 0:
+        moved = 1000 * (tip[0] - st.vis_tip0).norm().item() if hasattr(st, "vis_tip0") else float("nan")
+        st.vis_tip0 = tip[0].clone()
+        print(f"[PLAY] env0 stroke {int(st.stroke[0]) + 1}: {100 * st.idx[0].item() / (st.n - 1):5.1f}% done, "
+              f"lag {0.18 * (st.ref[0] - st.idx[0]).item():+6.1f} mm, path dist {1000 * st.dist[0].item():5.2f} mm, "
+              f"bevel {math.degrees(st.bevel[0].item()):+6.1f} deg, edge yaw {math.degrees(st.edge_yaw[0].item()):+6.1f} deg, "
+              f"tip moved {moved:6.1f} mm in the last second", flush=True)
+    elif not hasattr(st, "vis_tip0"):
+        st.vis_tip0 = tip[0].clone()
 
 
 def draw(env, env_ids):
@@ -85,3 +117,4 @@ def draw(env, env_ids):
         torch.full((n_env * n_path,), 4), torch.full((n_env * n_path,), 5), torch.full((n_env,), 6),
     ]).to(env.device)
     st.vis.visualize(translations=trans, orientations=orient, marker_indices=idx)
+    _pace_and_report(env, st, tip - origin)
