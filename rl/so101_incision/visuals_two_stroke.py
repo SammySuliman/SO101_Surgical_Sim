@@ -68,6 +68,16 @@ def _pace_and_report(env, st, tip):
             time.sleep(wait)
     st.vis_wall = time.perf_counter()
 
+    # why and when env 0's episodes end (reset_buf is still set during the interval events)
+    st.vis_ep_len = getattr(st, "vis_ep_len", 0) + 1
+    st.vis_resets = getattr(st, "vis_resets", 0)
+    if bool(env.reset_buf[0]):
+        tm = env.termination_manager
+        reasons = [name for name in tm.active_terms if bool(tm.get_term(name)[0])]
+        st.vis_last_end = f"{'+'.join(reasons) or '?'} after {st.vis_ep_len} steps"
+        st.vis_resets += 1
+        st.vis_ep_len = 0
+
     steps_per_s = max(1, round(1.0 / env.step_dt))
     st.vis_count = getattr(st, "vis_count", 0) + 1
     if st.vis_count % steps_per_s == 0:
@@ -77,6 +87,10 @@ def _pace_and_report(env, st, tip):
               f"lag {0.18 * (st.ref[0] - st.idx[0]).item():+6.1f} mm, path dist {1000 * st.dist[0].item():5.2f} mm, "
               f"bevel {math.degrees(st.bevel[0].item()):+6.1f} deg, edge yaw {math.degrees(st.edge_yaw[0].item()):+6.1f} deg, "
               f"tip moved {moved:6.1f} mm in the last second", flush=True)
+        if st.vis_resets:
+            print(f"[PLAY]   env0 episodes ended in the last second: {st.vis_resets}; "
+                  f"last one: {getattr(st, 'vis_last_end', '?')}", flush=True)
+        st.vis_resets = 0
     elif not hasattr(st, "vis_tip0"):
         st.vis_tip0 = tip[0].clone()
 

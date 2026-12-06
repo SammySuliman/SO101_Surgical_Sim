@@ -150,7 +150,10 @@ class SO101IncisionStageATwoStrokeEnvCfg(ManagerBasedRLEnvCfg):
         super().play_mode()
         self.scene.num_envs = 4
         # close the jaw on the scalpel handle (looks only; the jaw is not actuated and does not move the tip)
-        self.events.reset_at_stroke_start.params["gripper_rad"] = -0.035
+        # STAGE_A2_PLAY_GRIPPER=none keeps the robot's default jaw angle
+        jaw = os.environ.get("STAGE_A2_PLAY_GRIPPER", "-0.035")
+        if jaw.strip().lower() != "none":
+            self.events.reset_at_stroke_start.params["gripper_rad"] = float(jaw)
         # drawing only (no physics); redrawn every step
         self.events.draw = EventTerm(func=visuals.draw, mode="interval", interval_range_s=(0.0, 0.0),
                                      is_global_time=True)
