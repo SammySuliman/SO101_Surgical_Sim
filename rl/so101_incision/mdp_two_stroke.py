@@ -235,10 +235,12 @@ def episode_stats(env, env_ids) -> dict:
 
     Runs at the start of a reset, so ``st`` still holds the finished episodes' final state."""
     st = getattr(env, "_stage_a2", None)
-    if st is None or env_ids is None or len(env_ids) == 0:
+    if st is None or env_ids is None:
         return {}
-    if isinstance(env_ids, slice):
+    if isinstance(env_ids, slice):  # Isaac Lab passes slice(None) for "all envs" at startup
         env_ids = torch.arange(env.num_envs, device=env.device)
+    if len(env_ids) == 0:
+        return {}
     frac = (st.idx[env_ids] - st.start_idx[env_ids]).float() / (st.n - 1)
     steps = st.ep_steps[env_ids].clamp(min=1)
     return {
