@@ -149,9 +149,9 @@ class SO101IncisionStageATwoStrokeEnvCfg(ManagerBasedRLEnvCfg):
     def play_mode(self):
         super().play_mode()
         self.scene.num_envs = 4
-        # close the jaw on the scalpel handle (looks only; the jaw is not actuated and does not move the tip)
-        # STAGE_A2_PLAY_GRIPPER=none keeps the robot's default jaw angle
-        jaw = os.environ.get("STAGE_A2_PLAY_GRIPPER", "-0.035")
+        # Optional: close the jaw on the scalpel handle (looks only), e.g. STAGE_A2_PLAY_GRIPPER=-0.035.
+        # Off by default: closing it to -0.035 rad made PhysX throw the arm off the path within 2 steps.
+        jaw = os.environ.get("STAGE_A2_PLAY_GRIPPER", "none")
         if jaw.strip().lower() != "none":
             self.events.reset_at_stroke_start.params["gripper_rad"] = float(jaw)
         # drawing only (no physics); redrawn every step

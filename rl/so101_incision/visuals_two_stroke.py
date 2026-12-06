@@ -6,7 +6,7 @@ drawn blade edge passes exactly through the task's tool tip. Nothing here change
 observations or the scalpel geometry used by the task.
 
   grey rod      scalpel handle: gripper -z, z = -43 ... -150 mm in the gripper frame (as in the scene);
-                radius 5.5 mm so the jaws (closed to -2 deg in play mode, ~6.9 mm from the axis) grip it
+                radius 5.5 mm (the jaw is left at its default; closing it upset the physics)
   silver plate  blade: 10 mm along the handle, 4 mm wide, its cutting edge on the tip (red strip)
   red dot       tool tip (the point the task tracks)
   green dots    current stroke on the skin; grey dots the other stroke
