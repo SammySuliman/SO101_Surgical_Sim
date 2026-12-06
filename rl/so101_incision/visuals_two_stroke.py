@@ -49,7 +49,7 @@ def _markers() -> VisualizationMarkers:
     return VisualizationMarkers(cfg)
 
 
-def draw(env, env_ids=None):
+def draw(env, env_ids):
     """Event term (mode="interval", every step, play mode only): redraw all markers."""
     st = mdp._update(env)
     if not hasattr(st, "vis"):
