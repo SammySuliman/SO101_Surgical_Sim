@@ -29,6 +29,7 @@ LOOKAHEAD = (5, 10, 20, 30, 40)  # observed path points ahead [indices]
 OBS_SCALE = 100.0  # metres -> centimetres
 # moving reference: advances at the target tip speed (3 mm/s at 50 Hz control, 0.18 mm spacing)
 REF_INDICES_PER_STEP = 0.003 * 0.02 / 0.00018
+AHEAD_ALLOWANCE = 17  # path indices (~3 mm) the tip may lead the reference and still earn progress
 
 
 def repo_root() -> Path:
@@ -204,11 +205,13 @@ def path_obs(env) -> torch.Tensor:
 def progress(env, sigma: float, max_indices_per_step: float) -> torch.Tensor:
     """Indices advanced this step (capped at the target speed), gated by closeness to the path.
 
-    Forward progress made while the tip is already ahead of the moving reference earns nothing, so
-    running faster than the target speed (rushing the end of the stroke) does not pay."""
+    Forward progress made while the tip is more than AHEAD_ALLOWANCE (3 mm) ahead of the moving
+    reference earns nothing: rushing the end of the stroke does not pay, but the policy may run a
+    little ahead (e.g. through the section where the wrist must swing fastest). A zero allowance made
+    the policy trail the reference and stall at ~60% of the stroke."""
     st = _update(env)
     step = st.delta.clamp(-10, max_indices_per_step)
-    step = torch.where((st.idx > st.ref) & (step > 0), torch.zeros_like(step), step)
+    step = torch.where((st.idx > st.ref + AHEAD_ALLOWANCE) & (step > 0), torch.zeros_like(step), step)
     return step * torch.exp(-st.dist / sigma)
 
 
