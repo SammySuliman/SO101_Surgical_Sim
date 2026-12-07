@@ -107,7 +107,9 @@ class RewardsCfg:
 class TerminationsCfg:
     time_out = DoneTerm(func=base_mdp.time_out, time_out=True)
     stroke_done = DoneTerm(func=mdp.stroke_done)
-    off_path = DoneTerm(func=mdp.off_path, params={"limit": 0.015})
+    # 3 mm (was 15 mm): on an unseen shape the policy left the path by up to 11 mm and cut across to the
+    # end of the stroke, which still counted as a completed stroke
+    off_path = DoneTerm(func=mdp.off_path, params={"limit": 0.003})
     # reset joints put the tip on the skin (height 0); allow 1 mm before ending the episode
     below_skin = DoneTerm(func=mdp.below_skin, params={"depth": 0.001})
     bevel_exceeded = DoneTerm(func=mdp.bevel_exceeded, params={"limit_deg": BEVEL_TERMINATE_DEG})

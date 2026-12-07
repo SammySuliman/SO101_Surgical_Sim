@@ -109,10 +109,12 @@ def _evaluate(env, st):
     if not hasattr(st, "eval_ends"):
         st.eval_ends, st.eval_episodes, st.eval_steps = {}, 0, 0
         st.eval_bevel_sum, st.eval_bevel_max = 0.0, 0.0
+        st.eval_dist_max = 0.0
     bevel = torch.rad2deg(st.bevel.abs())
     st.eval_steps += bevel.numel()
     st.eval_bevel_sum += bevel.sum().item()
     st.eval_bevel_max = max(st.eval_bevel_max, bevel.max().item())
+    st.eval_dist_max = max(st.eval_dist_max, 1000 * st.dist.max().item())
     ended = env.reset_buf.bool()
     if ended.any():
         tm = env.termination_manager
@@ -128,7 +130,8 @@ def _evaluate(env, st):
         others = ", ".join(f"{k} {v}" for k, v in sorted(st.eval_ends.items()) if k != "stroke_done")
         print(f"[EVAL] {st.eval_episodes} episodes: {100 * done / st.eval_episodes:.0f}% completed the stroke"
               f"{'; others ended by ' + others if others else ''}; |bevel| mean "
-              f"{st.eval_bevel_sum / max(1, st.eval_steps):.1f} deg, worst {st.eval_bevel_max:.1f} deg", flush=True)
+              f"{st.eval_bevel_sum / max(1, st.eval_steps):.1f} deg, worst {st.eval_bevel_max:.1f} deg; "
+              f"worst path dist {st.eval_dist_max:.1f} mm", flush=True)
 
 
 def draw(env, env_ids):

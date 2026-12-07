@@ -56,6 +56,7 @@ python util/prepare_contour.py util/mpcc_data/surface_path_drag_refit.json
    - `Curriculum/episode_stats/stroke_complete`: the share of episodes that finish the stroke;
    - `Curriculum/episode_stats/mean_abs_bevel_deg` and `max_abs_bevel_deg`;
    - `Curriculum/episode_stats/max_lag_mm`: how far the tip falls behind the moving reference;
+   - `Curriculum/episode_stats/max_path_dist_mm`: the farthest the tip got from the path in each episode;
    - `Episode_Termination/*`: why episodes end.
 
    The `Curriculum/` group is only a logging hook; the task has no curriculum.
@@ -71,7 +72,7 @@ python util/prepare_contour.py util/mpcc_data/surface_path_drag_refit.json
 
    Speed and evaluation:
    - `STAGE_A2_SLOWMO=3` plays at one third of real time, and `STAGE_A2_SLOWMO=0` plays as fast as possible.
-   - Every `STAGE_A2_EVAL_EVERY` simulated seconds (10 by default), play prints an `[EVAL]` line: the share of episodes that completed the stroke, why the others ended, and the mean and worst |bevel|.
+   - Every `STAGE_A2_EVAL_EVERY` simulated seconds (10 by default), play prints an `[EVAL]` line: the share of episodes that completed the stroke, why the others ended, the mean and worst |bevel|, and the worst distance from the path.
 
    The hand asset follows the path file: `rl/assets/hand_placed_<name>.usda` for `rl/paths/<name>.npz`, otherwise `rl/assets/hand_placed.usda`. Override it with `STAGE_A2_HAND_USD`.
 
@@ -157,7 +158,7 @@ The legacy task runs as before, with `--task IsaacContrib-Incision-StageA-SO101`
 - **Termination:** the episode ends on any of these:
   - stroke complete: the tip is at the end of the stroke and the moving reference is within about 3 mm of the end. Finishing early does not end the episode sooner. With 3 mm allowed ahead and no such rule, the policy ran about 5 mm ahead over the last quarter of each stroke and drifted up to 1.8 mm off the path;
   - time out;
-  - the tip is more than 15 mm off the path;
+  - the tip is more than 3 mm off the path (it was 15 mm, and on an unseen shape the policy cut across up to 11 mm off the path and still "completed" the stroke);
   - the tip is more than 1 mm below the skin;
   - |bevel| > 15°;
   - |edge yaw| > 45°;

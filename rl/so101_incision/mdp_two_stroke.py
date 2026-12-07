@@ -128,6 +128,7 @@ def _st(env) -> SimpleNamespace:
         ep_bevel_sum=torch.zeros(n_env, device=dev),
         ep_bevel_max=torch.zeros(n_env, device=dev),
         ep_lag_max=torch.zeros(n_env, device=dev),
+        ep_dist_max=torch.zeros(n_env, device=dev),
         ref=torch.zeros(n_env, dtype=torch.long, device=dev),
         ref_dist=torch.zeros(n_env, device=dev),
         delta=torch.zeros(n_env, device=dev),
@@ -236,7 +237,7 @@ def reset_at_stroke_start(env, env_ids: torch.Tensor, start_fraction_max: float 
     st.idx[env_ids] = idx
     st.start_idx[env_ids] = idx
     st.reset_step[env_ids] = env.common_step_counter
-    for buf in (st.ep_steps, st.ep_bevel_sum, st.ep_bevel_max, st.ep_lag_max):
+    for buf in (st.ep_steps, st.ep_bevel_sum, st.ep_bevel_max, st.ep_lag_max, st.ep_dist_max):
         buf[env_ids] = 0.0
     st.ref[env_ids] = idx
     st.delta[env_ids] = 0.0
@@ -314,6 +315,7 @@ def bevel_penalty(env, scale_deg: float) -> torch.Tensor:
     st.ep_bevel_sum += bevel
     st.ep_bevel_max = torch.maximum(st.ep_bevel_max, bevel)
     st.ep_lag_max = torch.maximum(st.ep_lag_max, (st.ref - st.idx).float() * 0.18)
+    st.ep_dist_max = torch.maximum(st.ep_dist_max, st.dist * 1000)
     return (torch.rad2deg(st.bevel) / scale_deg) ** 2
 
 
@@ -337,6 +339,7 @@ def episode_stats(env, env_ids) -> dict:
         "mean_abs_bevel_deg": (st.ep_bevel_sum[env_ids] / steps).mean().item(),
         "max_abs_bevel_deg": st.ep_bevel_max[env_ids].mean().item(),
         "max_lag_mm": st.ep_lag_max[env_ids].mean().item(),
+        "max_path_dist_mm": st.ep_dist_max[env_ids].mean().item(),
         "final_lag_mm": ((st.ref[env_ids] - st.idx[env_ids]).float() * 0.18).mean().item(),
     }
 
