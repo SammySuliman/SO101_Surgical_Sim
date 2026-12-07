@@ -8,7 +8,8 @@ Test trajectory (any other name): writes separate files and leaves the scene and
 
     python util/prepare_contour.py my_drawing.json --name my_drawing
       -> util/mpcc_data/placement_my_drawing.json
-      -> rl/paths/my_drawing.npz             (STAGE_A2_PATH for play / evaluation / multi-path training)
+      -> rl/paths/my_drawing.npz             (STAGE_A2_PATH for play / evaluation / multi-path training;
+                                              --held-out puts it in rl/paths/test/, out of training)
       -> rl/assets/hand_placed_my_drawing.usda  (picked automatically in play mode)
 
 Steps (any contour JSON in HandFrame; nothing here needs Isaac Sim):
@@ -44,6 +45,8 @@ def main():
     parser.add_argument("--placement", type=Path, help="use this existing placement instead of planning")
     parser.add_argument("--apply-scene", action="store_true", help="also move the scene's hand (always on for 'current')")
     parser.add_argument("--no-scene", action="store_true", help="never touch the scene")
+    parser.add_argument("--held-out", action="store_true",
+                        help="write the path to rl/paths/test/ (left out of training with STAGE_A2_PATH=.../rl/paths/*.npz)")
     args = parser.parse_args()
 
     training = args.name == "current"
@@ -71,8 +74,9 @@ def main():
     if training:
         path_out, hand_out = ROOT / "rl/stage_a_path.npz", ROOT / "rl/assets/hand_placed.usda"
     else:
-        (ROOT / "rl/paths").mkdir(exist_ok=True)
-        path_out = ROOT / "rl/paths" / f"{args.name}.npz"
+        path_dir = ROOT / "rl/paths" / ("test" if args.held_out else "")
+        path_dir.mkdir(parents=True, exist_ok=True)
+        path_out = path_dir / f"{args.name}.npz"
         hand_out = ROOT / "rl/assets" / f"hand_placed_{args.name}.usda"
     if run("rl/make_stage_a_path.py", "--placement", placement, "--out", path_out):
         return 1

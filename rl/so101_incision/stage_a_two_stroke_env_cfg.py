@@ -92,7 +92,8 @@ class RewardsCfg:
     # track the MOVING reference (3 mm/s), not the nearest path point, so hovering at apex A does not pay
     tracking = RewTerm(func=mdp.tracking_ref, weight=1.0, params={"sigma": 0.003})
     too_low = RewTerm(func=mdp.too_low, weight=-0.5, params={"floor": 0.001})
-    bevel = RewTerm(func=mdp.bevel_penalty, weight=-0.5, params={"scale_deg": BEVEL_LIMIT_DEG})
+    # -1.5 (was -0.5): worst bevel per episode was 10.5-11 deg against the 10 deg limit
+    bevel = RewTerm(func=mdp.bevel_penalty, weight=-1.5, params={"scale_deg": BEVEL_LIMIT_DEG})
     edge = RewTerm(func=mdp.edge_penalty, weight=-0.5, params={"scale_deg": 10.0})
     action_rate = RewTerm(func=base_mdp.action_rate_l2, weight=-0.01)
     joint_vel = RewTerm(func=base_mdp.joint_vel_l2, weight=-0.001)

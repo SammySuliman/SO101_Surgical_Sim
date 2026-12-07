@@ -16,6 +16,7 @@ with the planner's mounting angle c. With skin normal n, travel heading t and b 
 bevel = asin(h.b), lean = asin(h.t), edge yaw = angle of e (projected into the skin plane) from t.
 """
 
+import glob
 import math
 import os
 from pathlib import Path
@@ -35,12 +36,25 @@ LOOKAHEAD = (5, 10, 20, 30, 40)  # observed path points ahead [indices]
 OBS_SCALE = 100.0  # metres -> centimetres
 # moving reference: advances at the target tip speed (3 mm/s at 50 Hz control, 0.18 mm spacing)
 REF_INDICES_PER_STEP = 0.003 * 0.02 / 0.00018
-AHEAD_ALLOWANCE = 17  # path indices (~3 mm) the tip may lead the reference and still earn progress
+AHEAD_ALLOWANCE = 8  # path indices (~1.5 mm) the tip may lead the reference and still earn progress
+# (17 = 3 mm let the policy run ~5 mm ahead and drift ~1.6 mm off the path over the last quarter)
+FINISH_WINDOW = 17  # a stroke only counts as done once the reference is within ~3 mm of the end too
 
 
 def path_files() -> list[str]:
-    """The path files in STAGE_A2_PATH (comma- or os.pathsep-separated; ~ is expanded in every entry)."""
-    return [os.path.expanduser(f.strip()) for f in PATH_FILE.replace(os.pathsep, ",").split(",") if f.strip()]
+    """The path files in STAGE_A2_PATH: comma- or os.pathsep-separated entries; ~ is expanded in each
+    and an entry with * is a glob (e.g. rl/paths/*.npz, which leaves out held-out files in rl/paths/test/)."""
+    files = []
+    for f in PATH_FILE.replace(os.pathsep, ",").split(","):
+        f = os.path.expanduser(f.strip())
+        if "*" in f:
+            matches = sorted(glob.glob(f))
+            if not matches:
+                raise FileNotFoundError(f"STAGE_A2_PATH entry {f} matches no files")
+            files.extend(matches)
+        elif f:
+            files.append(f)
+    return files
 
 
 def repo_root() -> Path:
@@ -333,8 +347,11 @@ def edge_penalty(env, scale_deg: float) -> torch.Tensor:
 
 
 def stroke_done(env, margin: int = 2) -> torch.Tensor:
+    """The tip reached the end of the stroke AND the moving reference is near the end too: racing
+    ahead no longer ends the episode (and collects the bonus) sooner, so there is nothing to gain."""
     st = _update(env)
-    return st.idx >= _last(st) - margin
+    last = _last(st)
+    return (st.idx >= last - margin) & (st.ref >= last - FINISH_WINDOW)
 
 
 def success(env) -> torch.Tensor:

@@ -1,0 +1,28 @@
+#usda 1.0
+(
+    defaultPrim = "Hand"
+    metersPerUnit = 1
+    upAxis = "Z"
+)
+
+def Xform "Hand"
+{
+    def Xform "HandFrame"
+    {
+        matrix4d xformOp:transform = ( (-0.25850131978680213, -0.3518195383970809, 0.899666649415519, 0), (0.9512512425641978, -0.25488700224417843, 0.17364817766693033, 0), (0.1682205135783122, 0.9006973012555557, 0.4005573995352074, 0), (-0.011596026867918142, -0.29950904601297396, 0.07491331094356585, 1) )
+        uniform token[] xformOpOrder = ["xformOp:transform"]
+
+        def Xform "hand_base_mesh" (
+            prepend payload = @../../assets/hand/hand_base_mesh.usd@
+        )
+        {
+            quatf xformOp:orient = (1, 0, 0, 0)
+            custom double xformOp:rotateX:unitsResolve = 90
+            float3 xformOp:scale = (1303, 1303, 1303)
+            custom double3 xformOp:scale:unitsResolve = (0.01, 0.01, 0.01)
+            double3 xformOp:translate = (-0.0034481996006798, 0.006011177643667903, 0.02232170066097751)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale", "xformOp:rotateX:unitsResolve", "xformOp:scale:unitsResolve"]
+        }
+    }
+}
+

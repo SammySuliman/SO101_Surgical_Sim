@@ -90,23 +90,37 @@ Test trajectories never touch the scene or the training data.
 
    It stops and changes nothing if the planner finds no feasible placement. `--placement existing.json` skips planning.
 
-   Two test trajectories come ready-made:
-   - `scaled`: the training contour scaled;
-   - `shifted`: the training contour moved on the hand.
+   Add `--held-out` to put the path in `rl/paths/test/`, which keeps it out of training (see step 3).
 
-   Their contours are in `util/mpcc_data/contours/`.
+   Ready-made shapes are variants of the training contour, made with `util/make_contour_variant.py`. Their contours are in `util/mpcc_data/contours/`. All of them passed the planner, each with its own hand placement:
+   - **training** (`rl/paths/`):
+     - `scaled` (×0.8);
+     - `scale70`, `scale90`, `scale110`;
+     - `shifted` (−8, +10 mm);
+     - `rot_m10` (−10°);
+     - `mix_a`, `mix_b`, `mix_d` (scale, shift and rotation combined);
+   - **held out** (`rl/paths/test/`): `mix_c` (×0.95, −6°). The policy never sees it in training, so it tests unseen shapes.
+
+   These variants failed the planner (joint path not continuous, or bevel over 10°) and were left out:
+   - shifts of 6–8 mm along a single axis;
+   - rotations of ±20° and +10°.
+
 2. **Play a trained policy on it.** Point `STAGE_A2_PATH` at the file, then play as usual (step 6). The matching hand is picked automatically:
    ```
    STAGE_A2_PATH=~/SO101_Surgical_Sim/rl/paths/scaled.npz STAGE_A2_SLOWMO=0 uv run --extra isaacsim isaaclab play --rl_library rsl_rl --task IsaacContrib-Incision-StageA-TwoStroke-SO101 --num_envs 4 physics=isaacsim_physx --viz kit
    ```
    Read the `[EVAL]` lines. A policy trained on one contour may not generalize to others.
-3. **Train on several paths.** Give `STAGE_A2_PATH` a comma-separated list. Each episode starts on a random stroke of a random file:
+3. **Train on several paths.** Give `STAGE_A2_PATH` a comma-separated list; an entry with `*` is a wildcard. Each episode starts on a random stroke of a random file. To train on the training contour plus every shape in `rl/paths/` (not `rl/paths/test/`):
    ```
-   export STAGE_A2_PATH=~/SO101_Surgical_Sim/rl/stage_a_path.npz,~/SO101_Surgical_Sim/rl/paths/scaled.npz,~/SO101_Surgical_Sim/rl/paths/shifted.npz
+   export STAGE_A2_PATH="$HOME/SO101_Surgical_Sim/rl/stage_a_path.npz,$HOME/SO101_Surgical_Sim/rl/paths/*.npz"
    ```
    The training scene shows no hand (it has no physics), so the paths can come from different hand placements. In play mode with several files, the hand of the first file is shown. Give every file a full path; `~` works in each entry.
 
-   The observation is unchanged, so a single-path checkpoint can be fine-tuned on several with `--resume`. Keep strokes under about 60 mm: the 20 s episode at 3 mm/s has to fit the stroke.
+   The observation is unchanged, so a checkpoint trained on one path can be fine-tuned on several with `--resume`. Keep strokes under about 55 mm: the 20 s episode at 3 mm/s has to fit the stroke.
+4. **Test on the held-out shape:**
+   ```
+   STAGE_A2_PATH=~/SO101_Surgical_Sim/rl/paths/test/mix_c.npz STAGE_A2_SLOWMO=0 uv run --extra isaacsim isaaclab play --rl_library rsl_rl --task IsaacContrib-Incision-StageA-TwoStroke-SO101 --num_envs 4 physics=isaacsim_physx --viz kit
+   ```
 
 The legacy task runs as before, with `--task IsaacContrib-Incision-StageA-SO101`. `STAGE_A_PATH` defaults to `rl/legacy/stage_a_path_v1.npz`.
 
@@ -130,9 +144,9 @@ The legacy task runs as before, with `--task IsaacContrib-Incision-StageA-SO101`
   | Term | Weight / value |
   |---|---|
   | Tracking of the **moving reference**, exp(−d/3 mm) | 1 |
-  | Progress (capped at 3 mm/s, gated by distance; nothing once more than 3 mm ahead of the moving reference) | 3 |
+  | Progress (capped at 3 mm/s, gated by distance; nothing once more than 1.5 mm ahead of the moving reference) | 3 |
   | Squared penalty below 1 mm height | −0.5 |
-  | (bevel/10°)² | −0.5 |
+  | (bevel/10°)² | −1.5 |
   | (edge yaw/10°)² | −0.5 |
   | Action rate | −0.01 |
   | Joint velocity | −0.001 |
@@ -141,7 +155,7 @@ The legacy task runs as before, with `--task IsaacContrib-Incision-StageA-SO101`
 
   The moving reference starts at apex A and advances along the stroke at 3 mm/s. The policy observes the vector to it and how far it lags behind. Tracking is measured against this reference, not against the nearest path point. The first version measured against the nearest point, and the policy learned to hover at apex A for the whole episode.
 - **Termination:** the episode ends on any of these:
-  - stroke complete;
+  - stroke complete: the tip is at the end of the stroke and the moving reference is within about 3 mm of the end. Finishing early does not end the episode sooner. With 3 mm allowed ahead and no such rule, the policy ran about 5 mm ahead over the last quarter of each stroke and drifted up to 1.8 mm off the path;
   - time out;
   - the tip is more than 15 mm off the path;
   - the tip is more than 1 mm below the skin;
