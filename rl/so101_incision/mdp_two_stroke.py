@@ -293,6 +293,13 @@ def fell_behind(env, limit: int) -> torch.Tensor:
     return (st.ref - st.idx) > limit
 
 
+def ran_ahead(env, limit: int) -> torch.Tensor:
+    """The tip's progress leads the moving reference by more than ``limit`` indices (racing to the end
+    of the stroke for the completion bonus; seen with no such limit: 46 mm strokes in ~2 s)."""
+    st = _update(env)
+    return (st.idx - st.ref) > limit
+
+
 def below_skin(env, depth: float) -> torch.Tensor:
     return _update(env).height < -depth
 

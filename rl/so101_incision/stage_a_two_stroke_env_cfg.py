@@ -99,7 +99,7 @@ class RewardsCfg:
     # one-off terms: Isaac Lab multiplies every reward by the step dt (0.02 s), so weight = bonus / dt
     success = RewTerm(func=mdp.success, weight=20.0 / CONTROL_DT)  # +20 once per completed stroke
     failed = RewTerm(func=base_mdp.is_terminated_term, weight=-5.0 / CONTROL_DT,  # -5 once
-                     params={"term_keys": ["off_path", "below_skin", "bevel_exceeded", "edge_lost", "fell_behind"]})
+                     params={"term_keys": ["off_path", "below_skin", "bevel_exceeded", "edge_lost", "fell_behind", "ran_ahead"]})
 
 
 @configclass
@@ -113,6 +113,8 @@ class TerminationsCfg:
     edge_lost = DoneTerm(func=mdp.edge_lost, params={"limit_deg": EDGE_TERMINATE_DEG})
     # more than ~10 mm (55 indices) behind the 3 mm/s reference
     fell_behind = DoneTerm(func=mdp.fell_behind, params={"limit": 55})
+    # more than ~5 mm (28 indices) ahead of the reference: racing for the completion bonus is a failure
+    ran_ahead = DoneTerm(func=mdp.ran_ahead, params={"limit": 28})
 
 
 @configclass

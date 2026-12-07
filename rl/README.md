@@ -110,6 +110,7 @@ The legacy task runs as before, with `--task IsaacContrib-Incision-StageA-SO101`
   - the tip is more than 1 mm below the skin;
   - |bevel| > 15°;
   - |edge yaw| > 45°;
-  - the tip is more than about 10 mm (55 path indices) behind the moving reference.
+  - the tip is more than about 10 mm (55 path indices) behind the moving reference;
+  - the tip is more than about 5 mm (28 path indices) ahead of it. Without this rule the policy raced through each stroke in about 2 s to collect the completion bonus.
 - **Lean** (≤30° agreed) is observed but not penalised. Along the planned strokes it stays under 12°.
 - **Not yet included:** depth control and contact (stage B onward), and hand collision.
