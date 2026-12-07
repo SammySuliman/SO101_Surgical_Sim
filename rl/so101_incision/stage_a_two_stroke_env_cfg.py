@@ -80,7 +80,7 @@ class ObservationsCfg:
 @configclass
 class EventCfg:
     reset_at_stroke_start = EventTerm(func=mdp.reset_at_stroke_start, mode="reset",
-                                      params={"start_fraction_max": 0.0})
+                                      params={"start_fraction_max": 0.0, "start_noise": True})
     draw: EventTerm | None = None  # play mode only: stand-in scalpel, path and reference (visuals_two_stroke.py)
 
 
@@ -117,7 +117,7 @@ class TerminationsCfg:
     # more than ~10 mm (55 indices) behind the 3 mm/s reference
     fell_behind = DoneTerm(func=mdp.fell_behind, params={"limit": 55})
     # more than ~5 mm (28 indices) ahead of the reference: racing for the completion bonus is a failure
-    ran_ahead = DoneTerm(func=mdp.ran_ahead, params={"limit": 28})
+    ran_ahead = DoneTerm(func=mdp.ran_ahead, params={"limit": 17})  # ~3 mm (was 28, ~5 mm)
 
 
 @configclass
@@ -156,6 +156,9 @@ class SO101IncisionStageATwoStrokeEnvCfg(ManagerBasedRLEnvCfg):
         self.scene.num_envs = 4
         # Optional: close the jaw on the scalpel handle (looks only), e.g. STAGE_A2_PLAY_GRIPPER=-0.035.
         # Off by default: closing it to -0.035 rad made PhysX throw the arm off the path within 2 steps.
+        # start offset (on by default, as in training); STAGE_A2_START_NOISE=0 starts exactly on the path
+        if os.environ.get("STAGE_A2_START_NOISE", "1") == "0":
+            self.events.reset_at_stroke_start.params["start_noise"] = False
         jaw = os.environ.get("STAGE_A2_PLAY_GRIPPER", "none")
         if jaw.strip().lower() != "none":
             self.events.reset_at_stroke_start.params["gripper_rad"] = float(jaw)

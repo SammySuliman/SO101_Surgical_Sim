@@ -36,8 +36,9 @@ LOOKAHEAD = (5, 10, 20, 30, 40)  # observed path points ahead [indices]
 OBS_SCALE = 100.0  # metres -> centimetres
 # moving reference: advances at the target tip speed (3 mm/s at 50 Hz control, 0.18 mm spacing)
 REF_INDICES_PER_STEP = 0.003 * 0.02 / 0.00018
-AHEAD_ALLOWANCE = 8  # path indices (~1.5 mm) the tip may lead the reference and still earn progress
-# (17 = 3 mm let the policy run ~5 mm ahead and drift ~1.6 mm off the path over the last quarter)
+AHEAD_ALLOWANCE = 3  # path indices (~0.5 mm) the tip may lead the reference and still earn progress
+# (17 = 3 mm let the policy run ~5 mm ahead and drift ~1.6 mm off the path over the last quarter;
+#  8 = 1.5 mm still drifted >3 mm off near the end of an unseen shape)
 FINISH_WINDOW = 17  # a stroke only counts as done once the reference is within ~3 mm of the end too
 
 
@@ -77,9 +78,11 @@ def hand_asset_for_path() -> Path:
 
 def load_paths(files):
     """Stack the strokes of one or more path files. Returns (arrays dict, per-stroke last index,
-    per-stroke mounting angle, bevel limit). Arrays are (S, N_max, k) with S = 2 x number of files."""
+    per-stroke mounting angle, bevel limit). Arrays are (S, N_max, k) with S = 2 x number of files;
+    "start_joints" (S, K, 5) is included only if every file has it (rl/make_stage_a_path.py)."""
     keys = ("target", "surface", "normal", "heading", "joints")
     strokes = {k: [] for k in keys}
+    starts = []  # perturbed start configurations (S, K, 5), if every file has them
     last, mount = [], []
     bevel_limit = None
     for f in files:
@@ -88,6 +91,7 @@ def load_paths(files):
             raise ValueError(f"{f} is not a two-stroke stage-A file; run rl/make_stage_a_path.py.")
         for k in keys:
             strokes[k].extend(list(data[k]))
+        starts.extend(list(data["start_joints"]) if "start_joints" in data.files else [None] * data["target"].shape[0])
         n = data["target"].shape[1]
         last.extend([n - 1] * data["target"].shape[0])
         mount.extend([float(data["mount_angle_rad"])] * data["target"].shape[0])
@@ -96,6 +100,8 @@ def load_paths(files):
     n_max = max(last) + 1
     pad = lambda a: np.concatenate([a, np.repeat(a[-1:], n_max - len(a), axis=0)])  # noqa: E731
     arrays = {k: np.stack([pad(a) for a in v]) for k, v in strokes.items()}
+    if all(x is not None for x in starts) and len({x.shape for x in starts}) == 1:
+        arrays["start_joints"] = np.stack(starts)
     return arrays, np.array(last), np.array(mount), bevel_limit
 
 
@@ -111,6 +117,7 @@ def _st(env) -> SimpleNamespace:
     st = SimpleNamespace(
         target=t("target"), surface=t("surface"), normal=t("normal"), heading=t("heading"), joints=t("joints"),
         stroke_last=torch.tensor(last, dtype=torch.long, device=dev),  # last valid index of each stroke
+        start_joints=t("start_joints") if "start_joints" in arrays else None,  # perturbed starts (S, K, 5)
         edge_axes=torch.tensor(np.stack([np.cos(mount), np.sin(mount), np.zeros_like(mount)], -1),
                                dtype=torch.float32, device=dev),  # per-stroke edge axis in the gripper frame
         body=robot.find_bodies("gripper(_link)?")[0][0],
@@ -212,11 +219,14 @@ def _update(env) -> SimpleNamespace:
 
 
 def reset_at_stroke_start(env, env_ids: torch.Tensor, start_fraction_max: float = 0.0,
-                          gripper_rad: float | None = None):
+                          gripper_rad: float | None = None, start_noise: bool = False):
     """Start a random stroke (1 or 2 of a random path file) at apex A with the planner's joints.
 
     ``start_fraction_max`` > 0 starts at a random point within that fraction of the stroke
     (a curriculum option; 0 = always at apex A, as agreed).
+    ``start_noise`` starts episodes at apex A from one of the path file's perturbed start configurations
+    (tip up to ~2 mm off the start target, bevel and edge yaw up to 3 deg off), so the policy learns
+    to recover from an imperfect arrival; files made before this option have none (no noise).
     ``gripper_rad`` (play mode only) closes the jaw to that angle so it looks like it holds the handle;
     the jaw is not part of the action and does not move the tool tip (the tip is fixed to the gripper link).
     """
@@ -228,6 +238,12 @@ def reset_at_stroke_start(env, env_ids: torch.Tensor, start_fraction_max: float 
     idx = (torch.rand(len(env_ids), device=env.device) * start_fraction_max * st.stroke_last[stroke]).long()
     q = robot.data.default_joint_pos.torch[env_ids].clone()
     q[:, st.arm] = st.joints[stroke, idx]
+    if start_noise and st.start_joints is not None:
+        pick = torch.randint(0, st.start_joints.shape[1], (len(env_ids),), device=env.device)
+        at_a = idx == 0
+        arm_q = q[:, st.arm]
+        arm_q[at_a] = st.start_joints[stroke[at_a], pick[at_a]]
+        q[:, st.arm] = arm_q
     if gripper_rad is not None:
         q[:, robot.find_joints("gripper")[0][0]] = gripper_rad
     robot.write_joint_position_to_sim_index(position=q, env_ids=env_ids)

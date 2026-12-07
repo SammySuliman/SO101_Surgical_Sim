@@ -99,12 +99,13 @@ Test trajectories never touch the scene or the training data.
      - `scale70`, `scale90`, `scale110`;
      - `shifted` (−8, +10 mm);
      - `rot_m10` (−10°);
-     - `mix_a`, `mix_b`, `mix_d` (scale, shift and rotation combined);
+     - `sx_p3` (+3 mm), `sy_m4` (−4 mm);
+     - `mix_a`, `mix_b`, `mix_d`, `mix_e`, `mix_f`, `mix_g`, `mix_h` (scale, shift and rotation combined);
    - **held out** (`rl/paths/test/`): `mix_c` (×0.95, −6°). The policy never sees it in training, so it tests unseen shapes.
 
    These variants failed the planner (joint path not continuous, or bevel over 10°) and were left out:
-   - shifts of 6–8 mm along a single axis;
-   - rotations of ±20° and +10°.
+   - shifts of 3–8 mm along a single axis (except `sx_p3` and `sy_m4`);
+   - rotations of ±5°, ±20° and +10°.
 
 2. **Play a trained policy on it.** Point `STAGE_A2_PATH` at the file, then play as usual (step 6). The matching hand is picked automatically:
    ```
@@ -127,7 +128,7 @@ The legacy task runs as before, with `--task IsaacContrib-Incision-StageA-SO101`
 
 ## Design (two-stroke task)
 
-- **Episode:** one stroke, stroke 1 or 2 at random, from apex A to apex B. The episode lasts 20 s; at the 3 mm/s target speed a 46 mm stroke takes about 15 s.
+- **Episode:** one stroke, stroke 1 or 2 at random, from apex A to apex B. The arm starts near apex A, not exactly on it, because in real use the arm won't arrive at the start point perfectly. Each path file holds 256 exact start poses per stroke from `rl/make_stage_a_path.py`. Each one puts the tip up to about 2 mm off the start target (up to 1 mm along the normal) and tilts the blade up to 3° in bevel and edge yaw. The policy learns to recover from this offset. Play mode uses the same offsets; `STAGE_A2_START_NOISE=0` starts exactly on the path. The episode lasts 20 s; at the 3 mm/s target speed a 46 mm stroke takes about 15 s.
 - **Reset:** the planner's starting joints for that stroke. The tip is **on** the contour at apex A (0.000 mm in the offline FK), with bevel 0°, edge yaw 0° and the edge leading. The policy has to lift to the 2 mm path first. `reset_at_stroke_start(start_fraction_max=…)` can start episodes partway along a stroke, as a curriculum option; it is off by default.
 - **Action:** small changes to the 5 arm joint positions (scale 0.03 rad per step), with the gripper locked. At 3 mm/s the planned strokes need up to 0.027 rad per step on `wrist_roll`, and the earlier 0.01 rad was too small for 18% of stroke 1 and 61% of stroke 2. The robot is `SO101_HIGH_PD_CFG`, which has no gravity and stiff PD control.
 - **Observation:** joint positions and velocities, the last action, then:
@@ -145,7 +146,7 @@ The legacy task runs as before, with `--task IsaacContrib-Incision-StageA-SO101`
   | Term | Weight / value |
   |---|---|
   | Tracking of the **moving reference**, exp(−d/3 mm) | 1 |
-  | Progress (capped at 3 mm/s, gated by distance; nothing once more than 1.5 mm ahead of the moving reference) | 3 |
+  | Progress (capped at 3 mm/s, gated by distance; nothing once more than 0.5 mm ahead of the moving reference) | 3 |
   | Squared penalty below 1 mm height | −0.5 |
   | (bevel/10°)² | −1.5 |
   | (edge yaw/10°)² | −0.5 |
@@ -163,6 +164,6 @@ The legacy task runs as before, with `--task IsaacContrib-Incision-StageA-SO101`
   - |bevel| > 15°;
   - |edge yaw| > 45°;
   - the tip is more than about 10 mm (55 path indices) behind the moving reference;
-  - the tip is more than about 5 mm (28 path indices) ahead of it. Without this rule the policy raced through each stroke in about 2 s to collect the completion bonus.
+  - the tip is more than about 3 mm (17 path indices) ahead of it. Without this rule the policy raced through each stroke in about 2 s to collect the completion bonus.
 - **Lean** (≤30° agreed) is observed but not penalised. Along the planned strokes it stays under 12°.
 - **Not yet included:** depth control and contact (stage B onward), and hand collision.
