@@ -2,8 +2,14 @@
 
 Data: SO101_Surgical_Sim/rl/stage_a_path.npz from rl/make_stage_a_path.py (placed hand,
 world = robot base = env-local frame). An episode is one stroke; reset puts the arm at the
-planner's starting joints of stroke 1 or 2 (tip on the contour at apex A, blade square, edge
+planner's starting joints of a random stroke (tip on the contour at apex A, blade square, edge
 leading). Per-env state lives on ``env._stage_a2``; ``_update`` refreshes it once per step.
+
+STAGE_A2_PATH may list several path files separated by commas (or the OS path separator) to
+train on several contours at once: every file adds its two strokes to the pool, each episode
+picks one stroke at random. Strokes of different lengths are padded with their last sample;
+each stroke keeps its own end index and blade mounting angle. With one file the behaviour is
+exactly the single-path task.
 
 Blade model (same as util/blade_frame.py): handle h = gripper -z; edge e = gripper @ (cos c, sin c, 0)
 with the planner's mounting angle c. With skin normal n, travel heading t and b = n x t:
@@ -32,30 +38,72 @@ REF_INDICES_PER_STEP = 0.003 * 0.02 / 0.00018
 AHEAD_ALLOWANCE = 17  # path indices (~3 mm) the tip may lead the reference and still earn progress
 
 
+def path_files() -> list[str]:
+    """The path files in STAGE_A2_PATH (comma- or os.pathsep-separated; ~ is expanded in every entry)."""
+    return [os.path.expanduser(f.strip()) for f in PATH_FILE.replace(os.pathsep, ",").split(",") if f.strip()]
+
+
 def repo_root() -> Path:
-    return Path(PATH_FILE).resolve().parents[1]
+    """The SO101_Surgical_Sim checkout holding the (first) path file: the nearest parent with rl/ and util/."""
+    first = Path(path_files()[0]).resolve()
+    for parent in first.parents:
+        if (parent / "rl").is_dir() and (parent / "util").is_dir():
+            return parent
+    return first.parents[1]
+
+
+def hand_asset_for_path() -> Path:
+    """Visual hand for play mode: rl/assets/hand_placed_<name>.usda for rl/paths/<name>.npz,
+    rl/assets/hand_placed.usda for rl/stage_a_path.npz (with several path files: the first one's)."""
+    stem = Path(path_files()[0]).stem
+    assets = repo_root() / "rl" / "assets"
+    named = assets / f"hand_placed_{stem}.usda"
+    return named if named.is_file() else assets / "hand_placed.usda"
+
+
+def load_paths(files):
+    """Stack the strokes of one or more path files. Returns (arrays dict, per-stroke last index,
+    per-stroke mounting angle, bevel limit). Arrays are (S, N_max, k) with S = 2 x number of files."""
+    keys = ("target", "surface", "normal", "heading", "joints")
+    strokes = {k: [] for k in keys}
+    last, mount = [], []
+    bevel_limit = None
+    for f in files:
+        data = np.load(f)
+        if "joints" not in data.files or data["joints"].ndim != 3:
+            raise ValueError(f"{f} is not a two-stroke stage-A file; run rl/make_stage_a_path.py.")
+        for k in keys:
+            strokes[k].extend(list(data[k]))
+        n = data["target"].shape[1]
+        last.extend([n - 1] * data["target"].shape[0])
+        mount.extend([float(data["mount_angle_rad"])] * data["target"].shape[0])
+        if bevel_limit is None:
+            bevel_limit = float(data["bevel_limit_rad"])
+    n_max = max(last) + 1
+    pad = lambda a: np.concatenate([a, np.repeat(a[-1:], n_max - len(a), axis=0)])  # noqa: E731
+    arrays = {k: np.stack([pad(a) for a in v]) for k, v in strokes.items()}
+    return arrays, np.array(last), np.array(mount), bevel_limit
 
 
 def _st(env) -> SimpleNamespace:
     st = getattr(env, "_stage_a2", None)
     if st is not None:
         return st
-    data = np.load(PATH_FILE)
-    if "joints" not in data.files or data["joints"].ndim != 3:
-        raise ValueError(f"{PATH_FILE} is not a two-stroke stage-A file; run rl/make_stage_a_path.py.")
+    arrays, last, mount, bevel_limit = load_paths(path_files())
     dev = env.device
-    t = lambda k: torch.tensor(data[k], dtype=torch.float32, device=dev)  # noqa: E731
+    t = lambda k: torch.tensor(arrays[k], dtype=torch.float32, device=dev)  # noqa: E731
     robot = env.scene["robot"]
-    c = float(data["mount_angle_rad"])
     n_env = env.num_envs
     st = SimpleNamespace(
         target=t("target"), surface=t("surface"), normal=t("normal"), heading=t("heading"), joints=t("joints"),
+        stroke_last=torch.tensor(last, dtype=torch.long, device=dev),  # last valid index of each stroke
+        edge_axes=torch.tensor(np.stack([np.cos(mount), np.sin(mount), np.zeros_like(mount)], -1),
+                               dtype=torch.float32, device=dev),  # per-stroke edge axis in the gripper frame
         body=robot.find_bodies("gripper(_link)?")[0][0],
         arm=robot.find_joints(["shoulder_pan", "shoulder_lift", "elbow_flex", "wrist_flex", "wrist_roll"],
                               preserve_order=True)[0],
         offset=torch.tensor(TIP_OFFSET, device=dev).expand(n_env, 3),
         handle_axis=torch.tensor((0.0, 0.0, -1.0), device=dev).expand(n_env, 3),
-        edge_axis=torch.tensor((math.cos(c), math.sin(c), 0.0), device=dev).expand(n_env, 3),
         window=torch.tensor(list(WINDOW), device=dev),
         ahead=torch.tensor(LOOKAHEAD, device=dev),
         stroke=torch.zeros(n_env, dtype=torch.long, device=dev),
@@ -75,11 +123,21 @@ def _st(env) -> SimpleNamespace:
         lean=torch.zeros(n_env, device=dev),
         edge_yaw=torch.zeros(n_env, device=dev),
         step=-1,
-        bevel_limit=float(data["bevel_limit_rad"]),
+        bevel_limit=bevel_limit,
     )
-    st.n = st.target.shape[1]
+    st.n_strokes = st.target.shape[0]
     env._stage_a2 = st
     return st
+
+
+def _last(st) -> torch.Tensor:
+    """Last valid path index of each env's current stroke."""
+    return st.stroke_last[st.stroke]
+
+
+def edge_axis(st) -> torch.Tensor:
+    """Each env's blade edge axis in the gripper frame (its stroke's mounting angle)."""
+    return st.edge_axes[st.stroke]
 
 
 def tip_pose(env):
@@ -93,7 +151,7 @@ def tip_pose(env):
 def _blade(st, quat, idx):
     """Bevel, lean, edge yaw (rad) at path index idx for each env's stroke."""
     h = quat_apply(quat, st.handle_axis)
-    e = quat_apply(quat, st.edge_axis)
+    e = quat_apply(quat, edge_axis(st))
     n = st.normal[st.stroke, idx]
     t = st.heading[st.stroke, idx]
     t = t - (t * n).sum(-1, keepdim=True) * n
@@ -112,7 +170,8 @@ def _update(env) -> SimpleNamespace:
     if st.step == env.common_step_counter:
         return st
     tip, quat = tip_pose(env)
-    cand = (st.idx[:, None] + st.window[None]).clamp(0, st.n - 1)
+    last = _last(st)
+    cand = torch.minimum(st.idx[:, None] + st.window[None], last[:, None]).clamp(min=0)
     d = (st.target[st.stroke[:, None], cand] - tip[:, None]).norm(dim=-1)
     dist, k = d.min(dim=1)
     new = cand.gather(1, k[:, None]).squeeze(1)
@@ -121,7 +180,7 @@ def _update(env) -> SimpleNamespace:
     # moving reference point: where the tip should be by now at the target speed. Its clock is our own
     # (steps since this env's last reset), not episode_length_buf, which RSL-RL randomizes at start.
     elapsed = (env.common_step_counter - st.reset_step).clamp(min=0).float() * REF_INDICES_PER_STEP
-    st.ref = (st.start_idx + elapsed.long()).clamp(max=st.n - 1)
+    st.ref = torch.minimum(st.start_idx + elapsed.long(), last)
     st.ref_dist = (st.target[st.stroke, st.ref] - tip).norm(dim=-1)
     st.height = ((tip - st.surface[st.stroke, new]) * st.normal[st.stroke, new]).sum(-1)
     st.bevel, st.lean, st.edge_yaw = _blade(st, quat, new)
@@ -139,7 +198,7 @@ def _update(env) -> SimpleNamespace:
 
 def reset_at_stroke_start(env, env_ids: torch.Tensor, start_fraction_max: float = 0.0,
                           gripper_rad: float | None = None):
-    """Start a stroke (1 or 2, at random) at apex A with the planner's joints.
+    """Start a random stroke (1 or 2 of a random path file) at apex A with the planner's joints.
 
     ``start_fraction_max`` > 0 starts at a random point within that fraction of the stroke
     (a curriculum option; 0 = always at apex A, as agreed).
@@ -150,8 +209,8 @@ def reset_at_stroke_start(env, env_ids: torch.Tensor, start_fraction_max: float 
     robot = env.scene["robot"]
     if isinstance(env_ids, slice):
         env_ids = torch.arange(env.num_envs, device=env.device)
-    stroke = torch.randint(0, 2, (len(env_ids),), device=env.device)
-    idx = (torch.rand(len(env_ids), device=env.device) * start_fraction_max * (st.n - 1)).long()
+    stroke = torch.randint(0, st.n_strokes, (len(env_ids),), device=env.device)
+    idx = (torch.rand(len(env_ids), device=env.device) * start_fraction_max * st.stroke_last[stroke]).long()
     q = robot.data.default_joint_pos.torch[env_ids].clone()
     q[:, st.arm] = st.joints[stroke, idx]
     if gripper_rad is not None:
@@ -183,13 +242,14 @@ def path_obs(env) -> torch.Tensor:
     progress, stroke id, blade angles."""
     st = _update(env)
     tip, _ = tip_pose(env)
-    ahead_idx = (st.idx[:, None] + st.ahead[None]).clamp(max=st.n - 1)
+    last = _last(st)
+    ahead_idx = torch.minimum(st.idx[:, None] + st.ahead[None], last[:, None])
     ahead = st.target[st.stroke[:, None], ahead_idx] - tip[:, None]  # (E, 5, 3)
     here = st.target[st.stroke, st.idx] - tip
     to_ref = st.target[st.stroke, st.ref] - tip
     lag = (st.ref - st.idx).float() / 100.0
-    progress = st.idx.float() / (st.n - 1)
-    stroke = torch.nn.functional.one_hot(st.stroke, 2).float()
+    progress = st.idx.float() / last.float()
+    stroke = torch.nn.functional.one_hot(st.stroke % 2, 2).float()  # stroke 1 / 2 of its path file
     return torch.cat(
         [OBS_SCALE * ahead.flatten(1), OBS_SCALE * here, OBS_SCALE * to_ref, lag[:, None],
          st.normal[st.stroke, st.idx],
@@ -254,11 +314,12 @@ def episode_stats(env, env_ids) -> dict:
         env_ids = torch.arange(env.num_envs, device=env.device)
     if len(env_ids) == 0:
         return {}
-    frac = (st.idx[env_ids] - st.start_idx[env_ids]).float() / (st.n - 1)
+    last = st.stroke_last[st.stroke[env_ids]]
+    frac = (st.idx[env_ids] - st.start_idx[env_ids]).float() / last.float()
     steps = st.ep_steps[env_ids].clamp(min=1)
     return {
         "stroke_fraction": frac.mean().item(),
-        "stroke_complete": (st.idx[env_ids] >= st.n - 3).float().mean().item(),
+        "stroke_complete": (st.idx[env_ids] >= last - 2).float().mean().item(),
         "mean_abs_bevel_deg": (st.ep_bevel_sum[env_ids] / steps).mean().item(),
         "max_abs_bevel_deg": st.ep_bevel_max[env_ids].mean().item(),
         "max_lag_mm": st.ep_lag_max[env_ids].mean().item(),
@@ -273,7 +334,7 @@ def edge_penalty(env, scale_deg: float) -> torch.Tensor:
 
 def stroke_done(env, margin: int = 2) -> torch.Tensor:
     st = _update(env)
-    return st.idx >= st.n - 1 - margin
+    return st.idx >= _last(st) - margin
 
 
 def success(env) -> torch.Tensor:
@@ -315,7 +376,7 @@ def edge_lost(env, limit_deg: float) -> torch.Tensor:
 def progress_metric(env) -> torch.Tensor:
     """Zero-weight reward used only to log stroke progress (summed per episode = fraction completed)."""
     st = _update(env)
-    return st.delta / (st.n - 1)
+    return st.delta / _last(st).float()
 
 
 def bevel_metric(env) -> torch.Tensor:

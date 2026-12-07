@@ -69,7 +69,44 @@ python util/prepare_contour.py util/mpcc_data/surface_path_drag_refit.json
    - the current stroke, as green dots on the skin, and the other stroke in grey;
    - the moving reference, as a yellow dot.
 
-   The hand asset defaults to `rl/assets/hand_placed.usda` next to the data file. Override it with `STAGE_A2_HAND_USD`.
+   Speed and evaluation:
+   - `STAGE_A2_SLOWMO=3` plays at one third of real time, and `STAGE_A2_SLOWMO=0` plays as fast as possible.
+   - Every `STAGE_A2_EVAL_EVERY` simulated seconds (10 by default), play prints an `[EVAL]` line: the share of episodes that completed the stroke, why the others ended, and the mean and worst |bevel|.
+
+   The hand asset follows the path file: `rl/assets/hand_placed_<name>.usda` for `rl/paths/<name>.npz`, otherwise `rl/assets/hand_placed.usda`. Override it with `STAGE_A2_HAND_USD`.
+
+## Test a new trajectory / train on several
+
+Test trajectories never touch the scene or the training data.
+
+1. **Make the files** from the repo root, with any contour JSON in HandFrame (planning takes about 2 minutes):
+   ```
+   python util/prepare_contour.py my_contour.json --name my_contour
+   ```
+   This writes three files:
+   - `util/mpcc_data/placement_my_contour.json`;
+   - `rl/paths/my_contour.npz`;
+   - `rl/assets/hand_placed_my_contour.usda`.
+
+   It stops and changes nothing if the planner finds no feasible placement. `--placement existing.json` skips planning.
+
+   Two test trajectories come ready-made:
+   - `scaled`: the training contour scaled;
+   - `shifted`: the training contour moved on the hand.
+
+   Their contours are in `util/mpcc_data/contours/`.
+2. **Play a trained policy on it.** Point `STAGE_A2_PATH` at the file, then play as usual (step 6). The matching hand is picked automatically:
+   ```
+   STAGE_A2_PATH=~/SO101_Surgical_Sim/rl/paths/scaled.npz STAGE_A2_SLOWMO=0 uv run --extra isaacsim isaaclab play --rl_library rsl_rl --task IsaacContrib-Incision-StageA-TwoStroke-SO101 --num_envs 4 physics=isaacsim_physx --viz kit
+   ```
+   Read the `[EVAL]` lines. A policy trained on one contour may not generalize to others.
+3. **Train on several paths.** Give `STAGE_A2_PATH` a comma-separated list. Each episode starts on a random stroke of a random file:
+   ```
+   export STAGE_A2_PATH=~/SO101_Surgical_Sim/rl/stage_a_path.npz,~/SO101_Surgical_Sim/rl/paths/scaled.npz,~/SO101_Surgical_Sim/rl/paths/shifted.npz
+   ```
+   The training scene shows no hand (it has no physics), so the paths can come from different hand placements. In play mode with several files, the hand of the first file is shown. Give every file a full path; `~` works in each entry.
+
+   The observation is unchanged, so a single-path checkpoint can be fine-tuned on several with `--resume`. Keep strokes under about 60 mm: the 20 s episode at 3 mm/s has to fit the stroke.
 
 The legacy task runs as before, with `--task IsaacContrib-Incision-StageA-SO101`. `STAGE_A_PATH` defaults to `rl/legacy/stage_a_path_v1.npz`.
 

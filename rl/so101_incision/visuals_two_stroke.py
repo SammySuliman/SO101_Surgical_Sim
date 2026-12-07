@@ -16,6 +16,9 @@ observations or the scalpel geometry used by the task.
 Play-mode pacing: each step is held to at least step_dt x STAGE_A2_SLOWMO seconds of wall time
 (default 1 = real time; 3 = three times slower). Once per simulated second the terminal shows,
 for env 0: stroke fraction, lag behind the reference, bevel, edge yaw and how far the tip moved.
+Every STAGE_A2_EVAL_EVERY simulated seconds (default 10) an [EVAL] line sums up all envs since the
+start: episodes finished, share that completed the stroke, why the others ended, and the mean and
+worst |bevel| over all steps. STAGE_A2_SLOWMO=0 runs as fast as possible (for evaluation).
 """
 
 import math
@@ -72,6 +75,8 @@ def _pace_and_report(env, st, tip):
             time.sleep(wait)
     st.vis_wall = time.perf_counter()
 
+    _evaluate(env, st)
+
     # why and when env 0's episodes end (reset_buf is still set during the interval events)
     st.vis_ep_len = getattr(st, "vis_ep_len", 0) + 1
     st.vis_resets = getattr(st, "vis_resets", 0)
@@ -87,7 +92,7 @@ def _pace_and_report(env, st, tip):
     if st.vis_count % steps_per_s == 0:
         moved = 1000 * (tip[0] - st.vis_tip0).norm().item() if hasattr(st, "vis_tip0") else float("nan")
         st.vis_tip0 = tip[0].clone()
-        print(f"[PLAY] env0 stroke {int(st.stroke[0]) + 1}: {100 * st.idx[0].item() / (st.n - 1):5.1f}% done, "
+        print(f"[PLAY] env0 stroke {int(st.stroke[0]) + 1}: {100 * st.idx[0].item() / st.stroke_last[st.stroke[0]].item():5.1f}% done, "
               f"lag {0.18 * (st.ref[0] - st.idx[0]).item():+6.1f} mm, path dist {1000 * st.dist[0].item():5.2f} mm, "
               f"bevel {math.degrees(st.bevel[0].item()):+6.1f} deg, edge yaw {math.degrees(st.edge_yaw[0].item()):+6.1f} deg, "
               f"tip moved {moved:6.1f} mm in the last second", flush=True)
@@ -99,12 +104,39 @@ def _pace_and_report(env, st, tip):
         st.vis_tip0 = tip[0].clone()
 
 
+def _evaluate(env, st):
+    """Running success summary over all envs (play mode): counts every finished episode by reason."""
+    if not hasattr(st, "eval_ends"):
+        st.eval_ends, st.eval_episodes, st.eval_steps = {}, 0, 0
+        st.eval_bevel_sum, st.eval_bevel_max = 0.0, 0.0
+    bevel = torch.rad2deg(st.bevel.abs())
+    st.eval_steps += bevel.numel()
+    st.eval_bevel_sum += bevel.sum().item()
+    st.eval_bevel_max = max(st.eval_bevel_max, bevel.max().item())
+    ended = env.reset_buf.bool()
+    if ended.any():
+        tm = env.termination_manager
+        st.eval_episodes += int(ended.sum())
+        for name in tm.active_terms:
+            hits = int((tm.get_term(name).bool() & ended).sum())
+            if hits:
+                st.eval_ends[name] = st.eval_ends.get(name, 0) + hits
+    every = max(1, round(float(os.environ.get("STAGE_A2_EVAL_EVERY", "10")) / env.step_dt))
+    st.eval_count = getattr(st, "eval_count", 0) + 1
+    if st.eval_count % every == 0 and st.eval_episodes:
+        done = st.eval_ends.get("stroke_done", 0)
+        others = ", ".join(f"{k} {v}" for k, v in sorted(st.eval_ends.items()) if k != "stroke_done")
+        print(f"[EVAL] {st.eval_episodes} episodes: {100 * done / st.eval_episodes:.0f}% completed the stroke"
+              f"{'; others ended by ' + others if others else ''}; |bevel| mean "
+              f"{st.eval_bevel_sum / max(1, st.eval_steps):.1f} deg, worst {st.eval_bevel_max:.1f} deg", flush=True)
+
+
 def draw(env, env_ids):
     """Event term (mode="interval", every step, play mode only): redraw all markers."""
     st = mdp._update(env)
     if not hasattr(st, "vis"):
         st.vis = _markers()
-        st.vis_path_idx = torch.arange(0, st.n, PATH_STRIDE, device=env.device)
+        st.vis_path_idx = torch.arange(0, st.target.shape[1], PATH_STRIDE, device=env.device)
     robot = env.scene["robot"].data
     origin = env.scene.env_origins  # (E, 3)
     g_pos = robot.body_pos_w.torch[:, st.body]
@@ -113,7 +145,7 @@ def draw(env, env_ids):
 
     tip = g_pos + quat_apply(q, st.offset)
     h = quat_apply(q, st.handle_axis)  # handle direction, toward the tip
-    e = quat_apply(q, st.edge_axis)  # cutting-edge direction
+    e = quat_apply(q, mdp.edge_axis(st))  # cutting-edge direction
     w = torch.cross(h, e, dim=-1)
     handle_q = quat_from_matrix(torch.stack([h, e, w], dim=-1))  # local x = h (length), y = e (width), z = thickness
     handle_c = tip - (BLADE_LEN + 0.5 * HANDLE_LEN) * h
@@ -129,7 +161,7 @@ def draw(env, env_ids):
     # path dots: current stroke green, other stroke grey (on the skin surface)
     k = st.vis_path_idx
     on = st.surface[st.stroke][:, k] + origin[:, None]  # (E, K, 3)
-    off = st.surface[1 - st.stroke][:, k] + origin[:, None]
+    off = st.surface[st.stroke + 1 - 2 * (st.stroke % 2)][:, k] + origin[:, None]  # the other stroke of its file
     ref = st.target[st.stroke, st.ref] + origin
     n_path = k.numel()
 

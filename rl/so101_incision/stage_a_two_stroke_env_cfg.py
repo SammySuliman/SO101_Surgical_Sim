@@ -159,6 +159,6 @@ class SO101IncisionStageATwoStrokeEnvCfg(ManagerBasedRLEnvCfg):
         # drawing only (no physics); redrawn every step
         self.events.draw = EventTerm(func=visuals.draw, mode="interval", interval_range_s=(0.0, 0.0),
                                      is_global_time=True)
-        hand_usd = os.environ.get("STAGE_A2_HAND_USD", str(mdp.repo_root() / "rl" / "assets" / "hand_placed.usda"))
+        hand_usd = os.environ.get("STAGE_A2_HAND_USD", str(mdp.hand_asset_for_path()))
         if os.path.isfile(hand_usd):
             self.scene.hand = AssetBaseCfg(prim_path="{ENV_REGEX_NS}/Hand", spawn=sim_utils.UsdFileCfg(usd_path=hand_usd))
