@@ -135,13 +135,31 @@ Max 4 IEEE pages. Page budget in brackets. `TODO` = waiting on someone/something
     - The filter does not help here: its tangent-plane skin model is wrong far from the path, so it only acts within 3 mm.
     - Generalization to new contours is the main weakness of the RL approach. An optimization-based controller plans for each contour directly.
   - Compute: the policy forward pass takes 0.012 ms on the CPU (99th percentile 0.018 ms) and 0.040 ms on the GPU, batch 1. TODO: the OC pair's solve time per step for the comparison.
+- Stage B band (`IsaacContrib-Incision-StageB-Band-SO101`): actually cutting. Fine-tuned from stage B for 5,000 iterations (16 min).
+  - The target goes 0.047 mm into the skin, the middle of the 0–0.0944 mm band. A band reward pays 1 inside the band and falls off as exp(−gap / 0.05 mm) outside it. The stage-B penalty above the cap stays.
+  - Training: 96 % of strokes completed, 92 % of steps in the band (stage B: about 33 %), 96 % within the cap, RMS path error 0.46 mm.
+  - With the target inside the skin, the safety filter keeps the predicted depth halfway between the target depth and the cap (0.071 mm).
+
+  | Run | Success | RMS track err | Max track err (median) | Steps within cap | Steps in band | Max depth (near path) | Worst bevel |
+  |---|---|---|---|---|---|---|---|
+  | Training contour | 42 % | 0.51 mm | 2.75 mm | 99.7 % | 99.7 % | 0.096 mm | 9.5° |
+  | Training contour + safety filter | **100 %** | 0.47 mm | 2.67 mm | 100 % | 99.7 % | 0.071 mm | 9.5° |
+  | Unseen shape (`mix_c`) | 54 % | 0.37 mm | 2.46 mm | 95.7 % | 92.2 % | 1.98 mm | 10.9° |
+  | Unseen shape + safety filter | 54 % | 0.36 mm | 2.56 mm | 99.7 % | 95.9 % | 1.01 mm | 11.1° |
+
+  - Training contour: the tip is in the cutting band on 99.7 % of steps (stage B: 33.5 %). Without the filter it exceeds the cap by at most 0.002 mm (0.096 mm), on 0.3 % of steps, which the strict success rule counts as a failure. The filter removes that: 100 % success, max 0.071 mm.
+    - The filter now changes 67–77 % of the actions, by small amounts, at 0.29–0.30 ms per step. The policy works close to the filter's limit on purpose, so the filter is in use most of the time, not only as an emergency stop.
+  - Unseen shape: the band model generalizes much better than stage B. Strict success rose from 0 % to 54 %, RMS tracking error fell from 2.34 to 0.36 mm, and steps in the band rose from 51 % to 92–96 %.
+    - Every deep reading on `mix_c` comes from one place: the tip runs 2.6–4 mm past the end of stroke 1, where the skin at the nearest path point is the wrong reference for depth. None comes from the middle of a cut.
+    - Fix in the generalization runs: a penalty for running past the end of the stroke, a ~15 mm lookahead with the heading ahead, and 41 training shapes (25 more random ones).
   - Not done: stage C (resistance force, stiffness randomization). Stage D is partly covered by 16 hand placements and the perturbed starts.
 
 ## 6. Conclusion [0.2 p]
 - RL (PPO, Isaac Lab) traces the planned two-stroke incision on the trained contour with 100 % success: within the 0.0944 mm depth cap on every step, RMS tracking error 0.6 mm, |bevel| ≤ 8°. With a test-time safety filter, max depth falls to 0.015 mm, close to MR-MPCC's 0.0138 mm.
+- Aiming 0.047 mm into the skin with a band reward, RL actually cuts: with the safety filter, the tip stays 0–0.0944 mm deep on 99.7 % of steps, with 100 % success and 0.47 mm RMS tracking error on the trained contour.
 - A policy step costs about 0.01–0.04 ms.
-- Weakness: unseen contours. Strict success there is 0 %; tracking degrades to 2–4 mm RMS.
-- Next: more training contours, or contour features in the observation; stage C (tissue resistance); band-centred depth target.
+- Weakness: unseen contours. Stage B: 0 % strict success and 2–4 mm RMS tracking error. The band model: 54 % success and 0.36 mm RMS; its remaining failures are overshooting the end of a stroke.
+- Next: generalization runs (41 shapes, longer lookahead, end-of-stroke penalty); stage C (tissue resistance).
 
 ## References [0.2 p]
 - Schulman 2017 (PPO); Isaac Lab; ORBIT-Surgical; LapGym; MR-MPCC; one CMDP/Lagrangian paper; one CBF safety-filter paper; class readings.
