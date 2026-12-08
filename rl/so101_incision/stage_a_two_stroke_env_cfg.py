@@ -55,9 +55,12 @@ class TwoStrokeSceneCfg(InteractiveSceneCfg):
 
 @configclass
 class ActionsCfg:
-    # 0.03 rad/step: at 3 mm/s the planned strokes need up to 0.027 rad/step on wrist_roll and ~0.019 on
-    # elbow/wrist_flex (0.01 was too small: 18% / 61% of strokes 1 / 2 could not keep up)
-    arm = base_mdp.RelativeJointPositionActionCfg(asset_name="robot", joint_names=ARM, scale=0.03,
+    # 0.06 rad/step (3.4 deg). At 3 mm/s the 16 training shapes need up to 3.5 deg/step at their fastest
+    # point (1.9-3.5 deg/step peak per shape, measured on the planner joints at 0.18 mm spacing).
+    # 0.03 covered none of those peaks: the policy had to run ahead to pre-rotate the wrist, and once
+    # running ahead was limited to 3 mm it sank into the skin at ~85% of the held-out shape's stroke 1
+    # (peak 2.9 deg/step). 0.01 was too small even on average.
+    arm = base_mdp.RelativeJointPositionActionCfg(asset_name="robot", joint_names=ARM, scale=0.06,
                                                   preserve_order=True)
 
 
