@@ -104,10 +104,44 @@ Max 4 IEEE pages. Page budget in brackets. `TODO` = waiting on someone/something
   - 30-iteration trial (512 envs, 17 s of training): mean reward −1.4 → +1.1; below-skin terminations 72 % → 9 %; episode length 13 → 483 / 500 steps. Policy first learned to hover, not progress → progress reward weight raised 0.2 → 1.0 for the overnight run.
 - Evaluation protocol (shared with OC): log progress, tip tracking error, signed tip distance (mm), depth verdict, solve/inference time per step.
 - Planned metrics: lap completion rate, RMS lateral error, % time in depth band, max depth, lap time, compute per step.
+- Two-stroke stage A (`IsaacContrib-Incision-StageA-TwoStroke-SO101`, placed hand, 2 mm above the skin, 3 mm/s moving reference). All runs use 2,048 envs and take about 25 min on an RTX 5090.
+  - One contour, 3,000 iterations: 91 % of strokes completed, mean |bevel| 3.4°.
+  - The single-contour policy did not transfer. On two unseen variants (scaled, shifted) it completed 0 % of strokes, failing on bevel and edge yaw where the curve differs.
+  - Ten training shapes, each with its own planned hand placement, 6,000 iterations: 96 % in training. Ending episodes 3 mm off the path (it was 15 mm) exposed corner cutting on an unseen shape.
+  - Final stage A: 16 shapes, 8,000 iterations. Each episode starts from a perturbed pose: tip up to 1–2 mm off the start point, blade up to 3° off in bevel and edge yaw. Training completion 88 %, worst bevel per episode 7.2°.
+  - Reward-design lessons, in order:
+    - tracking the nearest point lets the policy hover → track a moving reference instead;
+    - uncapped progress makes it race → end the episode if it runs ahead;
+    - a lenient finish rule lets it rush the end of each stroke → count a stroke as done only when the reference is within 0.5 mm of the end;
+    - an action limit below the fastest wrist motion a stroke needs forces it to run ahead to pre-rotate → raise the action scale from 0.03 to 0.06 rad/step.
+- Stage B (`IsaacContrib-Incision-StageB-SO101`): target on the skin, depth cap 0.0944 mm (same as the OC baseline). Fine-tuned from stage A; a curriculum lowers the target from 2 mm to 0 over about 4,200 iterations, 8,000 iterations total.
+  - Training: 93 % of strokes completed, 96 % of steps within the cap, RMS path error 0.87 mm, worst bevel per episode 6.8°.
+- Evaluation (`rl/summarize_eval.py`): 28 strokes per run; same start every time; no early termination, so failures are recorded.
+  - Success means the stroke completed, the tip stayed within 3 mm of the path throughout, and it never exceeded the cap.
+  - Depth is measured against the skin at the nearest path point and is only reported within 3 mm of the path.
+
+  | Run | Success | RMS track err | Max track err (median) | Steps within cap | Steps in 0–0.0944 mm band | Max depth (near path) | Worst bevel |
+  |---|---|---|---|---|---|---|---|
+  | Training contour | 100 % | 0.61 mm | 2.76 mm | 100 % | 33.5 % | 0.062 mm | 8.1° |
+  | Training contour + safety filter | 100 % | 0.60 mm | 2.76 mm | 100 % | 20.1 % | 0.015 mm | 8.2° |
+  | Unseen shape (`mix_c`) | 0 % | 2.34 mm | 4.6 mm | 93.4 % | 50.9 % | 1.75 mm | 8.0° |
+  | Unseen shape + safety filter | 0 % | 3.73 mm | 7.48 mm | 98.4 % | 48.9 % | 2.72 mm | 23.2° |
+
+  - On the training contour, RL meets the depth cap on every step.
+    - The safety filter (stage E) brings the max depth from 0.062 mm to 0.015 mm, close to the MR-MPCC peak of 0.0138 mm, at no cost in tracking or completion.
+    - It changes about half of all actions, slightly, and adds 0.28 ms per step.
+  - "Within the cap" includes the tip being just above the skin. With the target on the skin, the tip is actually in the band only 20–34 % of the time.
+  - Unseen shape: every stroke drifts more than 3 mm off the path somewhere, so the strict success rate is 0 %. Without the eval's early-stop relaxation, the same policy finished about 55 % of strokes.
+    - The filter does not help here: its tangent-plane skin model is wrong far from the path, so it only acts within 3 mm.
+    - Generalization to new contours is the main weakness of the RL approach. An optimization-based controller plans for each contour directly.
+  - Compute: the policy forward pass takes 0.012 ms on the CPU (99th percentile 0.018 ms) and 0.040 ms on the GPU, batch 1. TODO: the OC pair's solve time per step for the comparison.
+  - Not done: stage C (resistance force, stiffness randomization). Stage D is partly covered by 16 hand placements and the perturbed starts.
 
 ## 6. Conclusion [0.2 p]
-- Environment, path and depth model are defined; MPC baseline runs a full lap; RL pipeline verified on keyboard task.
-- Next: two-stroke stage A training on the planned placement, depth-band agreement, then stages B–E and head-to-head comparison.
+- RL (PPO, Isaac Lab) traces the planned two-stroke incision on the trained contour with 100 % success: within the 0.0944 mm depth cap on every step, RMS tracking error 0.6 mm, |bevel| ≤ 8°. With a test-time safety filter, max depth falls to 0.015 mm, close to MR-MPCC's 0.0138 mm.
+- A policy step costs about 0.01–0.04 ms.
+- Weakness: unseen contours. Strict success there is 0 %; tracking degrades to 2–4 mm RMS.
+- Next: more training contours, or contour features in the observation; stage C (tissue resistance); band-centred depth target.
 
 ## References [0.2 p]
 - Schulman 2017 (PPO); Isaac Lab; ORBIT-Surgical; LapGym; MR-MPCC; one CMDP/Lagrangian paper; one CBF safety-filter paper; class readings.
