@@ -255,6 +255,44 @@ class SO101IncisionStageBBandEnvCfg(SO101IncisionStageBEnvCfg):
     curriculum: StageBBandCurriculumCfg = StageBBandCurriculumCfg()
 
 
+
+# --- stage B deep: the 0.5-1.5 mm band from the original plan (target 1.0 mm into the skin) -------------------
+
+DEEP_BAND_MM = (0.5, 1.5)  # depth band into the skin [mm]; the top (1.5 mm) is the cap
+
+
+@configclass
+class StageBDeepRewardsCfg(StageBBandRewardsCfg):
+    # -5 per mm deeper than the 1.5 mm cap
+    depth = RewTerm(func=mdp.depth_over_cap, weight=-5.0, params={"cap": DEEP_BAND_MM[1] / 1000})
+    # band 10x wider than the 0.0944 mm one, so the fall-off outside it is 5x wider too (0.25 mm)
+    band = RewTerm(func=mdp.band_reward, weight=1.0, params={"sigma": 0.00025})
+
+
+@configclass
+class StageBDeepCurriculumCfg(CurriculumCfg):
+    # continue from the band model (target 0.047 mm deep) and lower the target to 1.0 mm deep over the first
+    # 30k steps (~1250 iterations)
+    lower_target = CurrTerm(func=mdp.lower_target,
+                            params={"start_mm": -0.0472, "end_mm": -sum(DEEP_BAND_MM) / 2, "start_step": 0,
+                                    "end_step": 30_000, "band_low_mm": DEEP_BAND_MM[0],
+                                    "band_high_mm": DEEP_BAND_MM[1]})
+
+
+@configclass
+class SO101IncisionStageBDeepEnvCfg(SO101IncisionStageBBandEnvCfg):
+    """Stage B deep: the 0.5-1.5 mm band of the original project plan, aiming 1.0 mm into the skin. Same
+    observations and actions as the band task, so it fine-tunes the band model (--resume). Depth is still
+    geometric (no tissue model)."""
+
+    rewards: StageBDeepRewardsCfg = StageBDeepRewardsCfg()
+    curriculum: StageBDeepCurriculumCfg = StageBDeepCurriculumCfg()
+
+    def __post_init__(self):
+        super().__post_init__()
+        self.terminations.below_skin.params["depth"] = 0.0025  # training hard limit: 1 mm past the cap
+
+
 # --- generalization (*-Gen-*): ~15 mm lookahead plus the travel heading ahead ------------------------------------
 # A different observation size, so these tasks train from scratch (stage A) in their own experiment folder
 # (so101_incision_gen) and their stage B / band runs --resume from there.

@@ -156,6 +156,13 @@ are written to the eval CSVs (`in_band`, `band_low_mm`, `band_high_mm`, `pct_ste
 `summarize_eval.py` uses them. The safety filter (`STAGE_A2_SAFETY=1`) keeps the predicted depth
 halfway between the target depth and the cap (0.0708 mm here; 0.0472 mm with the target on the skin).
 
+## Stage B deep: the 0.5-1.5 mm band (`IsaacContrib-Incision-StageB-Deep-SO101`)
+
+The band of the original project plan. Fine-tunes the band model (`--resume`, same folder); the target goes
+from 0.047 mm to 1.0 mm into the skin over the first 30k steps. Band reward 0.5-1.5 mm (fall-off 0.25 mm),
+-5 per mm beyond the 1.5 mm cap, episodes end in training at 2.5 mm deep. With `STAGE_A2_SAFETY=1` the
+filter keeps the predicted depth under 1.25 mm.
+
 ## Generalization tasks (`IsaacContrib-Incision-StageA-Gen-SO101`, `-StageB-Gen-`, `-StageB-Band-Gen-`)
 
 The same tasks with a longer view of the path: lookahead points up to 85 indices (~15 mm) ahead instead
