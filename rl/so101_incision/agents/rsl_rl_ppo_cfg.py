@@ -42,3 +42,9 @@ class StageATwoStrokePPORunnerCfg(StageAPPORunnerCfg):
 class StageBPPORunnerCfg(StageATwoStrokePPORunnerCfg):
     # same experiment folder as the two-stroke stage A, so --resume continues from the latest stage-A model
     max_iterations = 8000
+
+
+@configclass
+class StageBBandPPORunnerCfg(StageATwoStrokePPORunnerCfg):
+    # same experiment folder, so --resume continues from the latest stage-B model
+    max_iterations = 5000

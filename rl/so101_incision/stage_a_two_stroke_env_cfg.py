@@ -222,3 +222,33 @@ class SO101IncisionStageBEnvCfg(SO101IncisionStageATwoStrokeEnvCfg):
         # play and evaluate at the final target height (STAGE_B_TARGET_MM overrides, e.g. 0.5)
         final = float(os.environ.get("STAGE_B_TARGET_MM", self.curriculum.lower_target.params["end_mm"]))
         self.curriculum.lower_target.params.update(start_mm=final, end_mm=final)
+
+
+# --- stage B band: cut 0 to 0.0944 mm into the skin, aiming at the middle of the band ---------------------------
+
+BAND_MM = (0.0, 1000 * mdp.DEPTH_CAP)  # depth band into the skin [mm]; the top is the cap
+
+
+@configclass
+class StageBBandRewardsCfg(StageBRewardsCfg):
+    # 1 while the tip is 0..0.0944 mm into the skin; halves about every 0.035 mm outside the band
+    band = RewTerm(func=mdp.band_reward, weight=1.0, params={"sigma": 0.00005})
+
+
+@configclass
+class StageBBandCurriculumCfg(CurriculumCfg):
+    # continue from the stage-B model (target on the skin) and lower the target to the middle of the band,
+    # 0.0472 mm into the skin, over the first 30k steps (~1250 iterations)
+    lower_target = CurrTerm(func=mdp.lower_target,
+                            params={"start_mm": 0.0, "end_mm": -sum(BAND_MM) / 2, "start_step": 0,
+                                    "end_step": 30_000, "band_low_mm": BAND_MM[0], "band_high_mm": BAND_MM[1]})
+
+
+@configclass
+class SO101IncisionStageBBandEnvCfg(SO101IncisionStageBEnvCfg):
+    """Stage B band: the target goes 0.0472 mm into the skin and the policy is rewarded for keeping the tip
+    inside the 0..0.0944 mm band (actually cutting, never deeper than the cap). Same observations and
+    actions as stage B, so it fine-tunes the stage-B model (--resume)."""
+
+    rewards: StageBBandRewardsCfg = StageBBandRewardsCfg()
+    curriculum: StageBBandCurriculumCfg = StageBBandCurriculumCfg()

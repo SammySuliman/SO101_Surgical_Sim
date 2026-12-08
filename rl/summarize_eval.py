@@ -10,8 +10,10 @@ Per run:
                            never went deeper than the cap: the strict, honest success rate
   RMS / max track err      tip distance from the path, mean over episodes of the per-episode RMS and
                            the median per-episode maximum [mm]
-  within cap %             steps with depth <= 0.0944 mm (a tip above the skin counts as within the cap)
-  in band %                steps with the tip 0 to 0.0944 mm INTO the skin (actually cutting, not too deep)
+  within cap %             steps with depth <= the cap, the band top (0.0944 mm; a tip above the skin counts)
+  in band %                steps with the tip inside the depth band, 0 to 0.0944 mm INTO the skin unless the
+                           run logged another band (band_low_mm / band_high_mm columns): actually cutting
+  target mm                target depth into the skin (0 = on the skin)
   max depth                deepest point over steps where the tip is within OFF_PATH_MM of the path; the
                            depth is measured against the skin at the nearest path point, so it is only
                            meaningful near the path (steps farther off are counted by "off-path steps %")
@@ -46,10 +48,12 @@ def summarize(steps_path):
         return None
     f = float
     completed = [int(e["completed"]) for e in eps]
-    success = [int(e["completed"]) and f(e["max_tracking_error_mm"]) <= OFF_PATH_MM and f(e["max_depth_mm"]) <= CAP_MM
-               for e in eps]
+    success = [int(e["completed"]) and f(e["max_tracking_error_mm"]) <= OFF_PATH_MM
+               and f(e["max_depth_mm"]) <= f(e.get("band_high_mm") or CAP_MM) for e in eps]
     err = [f(s["tracking_error_mm"]) for s in steps]
     depth = [f(s["depth_mm"]) for s in steps]
+    low = [f(s.get("band_low_mm") or 0.0) for s in steps]
+    high = [f(s.get("band_high_mm") or CAP_MM) for s in steps]
     near = [d for d, e in zip(depth, err) if e <= OFF_PATH_MM]
     return {
         "run": os.path.basename(steps_path)[:-4],
@@ -58,8 +62,9 @@ def summarize(steps_path):
         "success %": 100 * sum(success) / len(eps),
         "RMS track err mm": statistics.mean(f(e["rms_tracking_error_mm"]) for e in eps),
         "max track err mm (median)": statistics.median(f(e["max_tracking_error_mm"]) for e in eps),
-        "within cap %": 100 * sum(d <= CAP_MM for d in depth) / len(depth),
-        "in band %": 100 * sum(0.0 <= d <= CAP_MM for d in depth) / len(depth),
+        "target mm": -f(steps[-1]["target_height_mm"]),
+        "within cap %": 100 * sum(d <= h for d, h in zip(depth, high)) / len(depth),
+        "in band %": 100 * sum(lo <= d <= h for d, lo, h in zip(depth, low, high)) / len(depth),
         "max depth mm (near path)": max(near) if near else float("nan"),
         "off-path steps %": 100 * (1 - len(near) / len(depth)),
         "mean abs bevel deg": statistics.mean(f(e["mean_abs_bevel_deg"]) for e in eps),

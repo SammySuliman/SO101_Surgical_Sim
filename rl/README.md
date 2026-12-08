@@ -146,6 +146,16 @@ Each episode starts from one of the path file's perturbed start poses:
 
 Watch `Curriculum/episode_stats/max_depth_mm`, `pct_steps_within_cap` and `rms_path_err_mm`.
 
+## Stage B band: actually cutting, 0 to 0.0944 mm deep (`IsaacContrib-Incision-StageB-Band-SO101`)
+
+Fine-tunes the stage-B model (`--resume`, same experiment folder). The target is lowered from the skin
+to the middle of the band, 0.0472 mm into the skin, over the first 30k steps (~1250 iterations). A
+`band` reward (weight 1) is 1 while the tip is 0 to 0.0944 mm into the skin and falls off as
+exp(-gap / 0.05 mm) outside it; the stage-B depth penalty (above the cap) stays. The band and target
+are written to the eval CSVs (`in_band`, `band_low_mm`, `band_high_mm`, `pct_steps_in_band`), and
+`summarize_eval.py` uses them. The safety filter (`STAGE_A2_SAFETY=1`) keeps the predicted depth
+halfway between the target depth and the cap (0.0708 mm here; 0.0472 mm with the target on the skin).
+
 ## Evaluation data (for the comparison with the MPC)
 
 Play mode writes the shared metrics when these variables are set:

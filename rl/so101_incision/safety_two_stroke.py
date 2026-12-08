@@ -89,8 +89,8 @@ def safe_action_cfg(cfg, cap: float):
         def __init__(self, cfg, env):
             super().__init__(cfg, env)
             self._model = _model()
-            print(f"[SAFETY] depth filter on: predicted depth kept under {1000 * MARGIN * cap:.4f} mm "
-                  f"(cap {1000 * cap:.4f} mm)", flush=True)
+            print(f"[SAFETY] depth filter on: predicted depth kept halfway between the target "
+                  f"depth and the cap (cap {1000 * cap:.4f} mm with the target on the skin: {1000 * MARGIN * cap:.4f} mm)", flush=True)
 
         def process_actions(self, actions):
             super().process_actions(actions)
@@ -106,7 +106,11 @@ def safe_action_cfg(cfg, cap: float):
             depth_now = (-st.height).detach().cpu().numpy().astype(float)
             grad = depth_gradient(self._model, q, normal)
             dq = steps * delta.detach().cpu().numpy().astype(float)
-            safe, hit = filter_dq(dq, depth_now, grad, MARGIN * cap)
+            # limit: halfway between the target depth and the cap (band top); with the target on the skin
+            # this is MARGIN x cap, as before
+            hi = getattr(st, "band_high", cap)
+            limit = hi - MARGIN * (hi - max(0.0, -st.lift))
+            safe, hit = filter_dq(dq, depth_now, grad, limit)
             near = (st.dist <= ENGAGE_DIST).detach().cpu().numpy()
             safe[~near], hit = dq[~near], hit & near
             if hit.any():
