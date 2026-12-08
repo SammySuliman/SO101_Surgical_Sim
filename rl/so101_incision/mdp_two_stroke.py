@@ -39,7 +39,9 @@ REF_INDICES_PER_STEP = 0.003 * 0.02 / 0.00018
 AHEAD_ALLOWANCE = 3  # path indices (~0.5 mm) the tip may lead the reference and still earn progress
 # (17 = 3 mm let the policy run ~5 mm ahead and drift ~1.6 mm off the path over the last quarter;
 #  8 = 1.5 mm still drifted >3 mm off near the end of an unseen shape)
-FINISH_WINDOW = 17  # a stroke only counts as done once the reference is within ~3 mm of the end too
+FINISH_WINDOW = 3  # a stroke only counts as done once the reference is within ~0.5 mm of the end too
+# (17 = 3 mm: the policy learned to finish ~2.7 mm ahead of the reference, right at the 3 mm ran_ahead
+#  limit, and on the held-out shape overshot it at the end of stroke 2: off_path + ran_ahead)
 
 
 def path_files() -> list[str]:

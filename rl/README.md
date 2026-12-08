@@ -157,7 +157,7 @@ The legacy task runs as before, with `--task IsaacContrib-Incision-StageA-SO101`
 
   The moving reference starts at apex A and advances along the stroke at 3 mm/s. The policy observes the vector to it and how far it lags behind. Tracking is measured against this reference, not against the nearest path point. The first version measured against the nearest point, and the policy learned to hover at apex A for the whole episode.
 - **Termination:** the episode ends on any of these:
-  - stroke complete: the tip is at the end of the stroke and the moving reference is within about 3 mm of the end. Finishing early does not end the episode sooner. With 3 mm allowed ahead and no such rule, the policy ran about 5 mm ahead over the last quarter of each stroke and drifted up to 1.8 mm off the path;
+  - stroke complete: the tip is at the end of the stroke and the moving reference is within about 0.5 mm of the end (with 3 mm, the policy finished about 2.7 mm ahead, right at the `ran_ahead` limit). Finishing early does not end the episode sooner. With 3 mm allowed ahead and no such rule, the policy ran about 5 mm ahead over the last quarter of each stroke and drifted up to 1.8 mm off the path;
   - time out;
   - the tip is more than 3 mm off the path (it was 15 mm, and on an unseen shape the policy cut across up to 11 mm off the path and still "completed" the stroke);
   - the tip is more than 1 mm below the skin;
