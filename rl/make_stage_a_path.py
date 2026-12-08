@@ -17,7 +17,7 @@ Keys (k = stroke 0 or 1, N samples per stroke, ~0.18 mm apart):
   length_m (2,), mount_angle_rad (), lift_m (), bevel_limit_rad (), hand_to_world (4,4)
   placement_json   the placement file's text, for traceability
   start_joints (2,K,5)  K perturbed start configurations per stroke: the tip up to START_POS_MM off the
-                   start target along the path and sideways, up to START_NORMAL_MM along the normal, and
+                   stroke's first skin point along the path and sideways, 0..START_NORMAL_MM above the skin, and
                    the blade up to START_ANGLE_DEG off in bevel and edge yaw (exact, by Newton steps
                    on the FK). The env starts each episode from one of them (start_noise in the cfg).
   start_offsets (2,K,5)  the achieved [along, sideways, normal (m), bevel, edge yaw (rad)] of each
@@ -42,8 +42,9 @@ from hand_geometry import HandGeometry  # noqa: E402
 LIFT = 0.002
 SPACING = 0.00018
 START_COUNT = 256  # perturbed start configurations per stroke
-START_POS_MM = 1.5  # max start offset of the tip along the path and sideways [mm]
-START_NORMAL_MM = 1.0  # max start offset along the skin normal [mm] (target is 2 mm above the skin)
+START_POS_MM = 1.0  # max start offset of the tip along the path and sideways [mm]
+START_NORMAL_MM = 1.0  # start 0..1 mm ABOVE the skin (never in it), whatever the target height:
+                       # stage A aims 2 mm above the skin, stage B lowers the aim to the skin
 START_ANGLE_DEG = 3.0  # max start offset of bevel and of edge yaw [deg]
 
 
@@ -55,7 +56,7 @@ def start_features(model, q, mount, normal, heading):
     return np.column_stack([model.tip_position(q), m["bevel"], m["edge_yaw"]])
 
 
-def perturbed_starts(model, q0, mount, normal, heading, target, rng, count=START_COUNT):
+def perturbed_starts(model, q0, mount, normal, heading, surface, rng, count=START_COUNT):
     """``count`` start configurations near q0 with random tip and blade offsets (see START_*)."""
     n = normal / np.linalg.norm(normal)
     t = heading - heading @ n * n
@@ -68,7 +69,8 @@ def perturbed_starts(model, q0, mount, normal, heading, target, rng, count=START
     joints, offsets = [], []
     for _ in range(count):
         off = rng.uniform(-1, 1, 5) * lim
-        want = np.concatenate([target + off[:3] @ frame, f0[3:] + off[3:]])
+        off[2] = rng.uniform(0, 1) * lim[2]  # above the skin only
+        want = np.concatenate([surface + off[:3] @ frame, f0[3:] + off[3:]])
         q = q0.copy()
         for _ in range(8):  # Newton steps with a finite-difference Jacobian
             err = want - start_features(model, q[None], mount, normal, heading)[0]
@@ -81,7 +83,7 @@ def perturbed_starts(model, q0, mount, normal, heading, target, rng, count=START
             q = q + np.linalg.solve(jac, err)
         got = start_features(model, q[None], mount, normal, heading)[0]
         joints.append(q)
-        offsets.append(np.concatenate([(got[:3] - target) @ frame.T, got[3:] - f0[3:]]))
+        offsets.append(np.concatenate([(got[:3] - surface) @ frame.T, got[3:] - f0[3:]]))
     return np.array(joints), np.array(offsets)
 
 
@@ -117,7 +119,7 @@ def build(placement_path, spacing=SPACING, lift=LIFT):
     data = {k: np.array(v) for k, v in out.items()}
     rng = np.random.default_rng(0)
     starts = [perturbed_starts(model, data["joints"][k][0], mount, data["normal"][k][0], data["heading"][k][0],
-                               data["target"][k][0], rng) for k in range(2)]
+                               data["surface"][k][0], rng) for k in range(2)]
     data["start_joints"] = np.stack([j for j, _ in starts])
     data["start_offsets"] = np.stack([o for _, o in starts])
     data.update(u=u, length_m=np.array([s.length_m() for s in strokes]), mount_angle_rad=np.array(mount),

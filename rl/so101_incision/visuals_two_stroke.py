@@ -11,7 +11,8 @@ observations or the scalpel geometry used by the task.
                 task's tool tip; the red line marks the cutting edge (the side facing the edge direction)
   red dot       tool tip (the point the task tracks)
   green dots    current stroke on the skin; grey dots the other stroke
-  yellow dot    moving reference (2 mm above the skin, advancing at 3 mm/s)
+  yellow dot    moving reference (the target: 2 mm above the skin in stage A, on the skin in stage B;
+                advancing at 3 mm/s)
 
 Play-mode pacing: each step is held to at least step_dt x STAGE_A2_SLOWMO seconds of wall time
 (default 1 = real time; 3 = three times slower). Once per simulated second the terminal shows,
@@ -110,11 +111,16 @@ def _evaluate(env, st):
         st.eval_ends, st.eval_episodes, st.eval_steps = {}, 0, 0
         st.eval_bevel_sum, st.eval_bevel_max = 0.0, 0.0
         st.eval_dist_max = 0.0
+        st.eval_depth_max, st.eval_in_cap, st.eval_err_sq = -1e9, 0, 0.0
     bevel = torch.rad2deg(st.bevel.abs())
     st.eval_steps += bevel.numel()
     st.eval_bevel_sum += bevel.sum().item()
     st.eval_bevel_max = max(st.eval_bevel_max, bevel.max().item())
     st.eval_dist_max = max(st.eval_dist_max, 1000 * st.dist.max().item())
+    depth = -1000 * st.height
+    st.eval_depth_max = max(st.eval_depth_max, depth.max().item())
+    st.eval_in_cap += int((depth <= 1000 * mdp.DEPTH_CAP).sum())
+    st.eval_err_sq += float(((1000 * st.dist) ** 2).sum())
     ended = env.reset_buf.bool()
     if ended.any():
         tm = env.termination_manager
@@ -131,7 +137,12 @@ def _evaluate(env, st):
         print(f"[EVAL] {st.eval_episodes} episodes: {100 * done / st.eval_episodes:.0f}% completed the stroke"
               f"{'; others ended by ' + others if others else ''}; |bevel| mean "
               f"{st.eval_bevel_sum / max(1, st.eval_steps):.1f} deg, worst {st.eval_bevel_max:.1f} deg; "
-              f"worst path dist {st.eval_dist_max:.1f} mm", flush=True)
+              f"worst path dist {st.eval_dist_max:.1f} mm, RMS {math.sqrt(st.eval_err_sq / max(1, st.eval_steps)):.2f} mm; "
+              f"depth: max {st.eval_depth_max:+.3f} mm, within the {1000 * mdp.DEPTH_CAP:.4f} mm cap "
+              f"{100 * st.eval_in_cap / max(1, st.eval_steps):.1f}% of steps (target {1000 * st.lift:.2f} mm above skin)"
+              + (f"; safety filter changed {100 * st.safety_hits / max(1, st.safety_steps):.1f}% of actions "
+                 f"({st.safety_ms / max(1, st.safety_steps / env.num_envs):.2f} ms/step)" if hasattr(st, "safety_hits") else ""),
+              flush=True)
 
 
 def draw(env, env_ids):

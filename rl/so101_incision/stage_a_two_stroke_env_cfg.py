@@ -28,6 +28,7 @@ from isaaclab.visualizers import VisualizerCfg
 from isaaclab_tasks.utils import PresetCfg
 
 from . import mdp_two_stroke as mdp
+from . import safety_two_stroke as safety
 from . import visuals_two_stroke as visuals
 
 from isaaclab_assets.robots.so101 import SO101_HIGH_PD_CFG  # isort: skip
@@ -162,6 +163,15 @@ class SO101IncisionStageATwoStrokeEnvCfg(ManagerBasedRLEnvCfg):
         # start offset (on by default, as in training); STAGE_A2_START_NOISE=0 starts exactly on the path
         if os.environ.get("STAGE_A2_START_NOISE", "1") == "0":
             self.events.reset_at_stroke_start.params["start_noise"] = False
+        # evaluation run (STAGE_A2_EVAL=1): only completion or time-out ends an episode; everything else
+        # (off path, too deep, bevel, ...) is recorded (STAGE_A2_CSV) instead of cutting the run short
+        if os.environ.get("STAGE_A2_EVAL", "0") == "1":
+            for name in ("off_path", "below_skin", "bevel_exceeded", "edge_lost", "fell_behind", "ran_ahead"):
+                setattr(self.terminations, name, None)
+            self.rewards.failed = None
+        # stage E: depth safety filter on the policy's actions (STAGE_A2_SAFETY=1; test time only)
+        if os.environ.get("STAGE_A2_SAFETY", "0") == "1":
+            self.actions.arm = safety.safe_action_cfg(self.actions.arm, cap=mdp.DEPTH_CAP)
         jaw = os.environ.get("STAGE_A2_PLAY_GRIPPER", "none")
         if jaw.strip().lower() != "none":
             self.events.reset_at_stroke_start.params["gripper_rad"] = float(jaw)
@@ -171,3 +181,44 @@ class SO101IncisionStageATwoStrokeEnvCfg(ManagerBasedRLEnvCfg):
         hand_usd = os.environ.get("STAGE_A2_HAND_USD", str(mdp.hand_asset_for_path()))
         if os.path.isfile(hand_usd):
             self.scene.hand = AssetBaseCfg(prim_path="{ENV_REGEX_NS}/Hand", spawn=sim_utils.UsdFileCfg(usd_path=hand_usd))
+
+
+# --- stage B: target on the skin, 0.0944 mm depth cap -------------------------------------------------------
+
+
+@configclass
+class StageBRewardsCfg(RewardsCfg):
+    too_low = None  # stage A kept the tip 1 mm above the skin; stage B aims at the skin itself
+    # mm deeper than the 0.0944 mm cap: 1 mm too deep costs 5x what perfect tracking earns
+    depth = RewTerm(func=mdp.depth_over_cap, weight=-5.0, params={"cap": mdp.DEPTH_CAP})
+    # sub-millimetre tracking: the 3 mm-wide tracking term barely changes over 0.1 mm
+    tracking_fine = RewTerm(func=mdp.tracking_ref, weight=1.0, params={"sigma": 0.0003})
+
+
+@configclass
+class StageBCurriculumCfg(CurriculumCfg):
+    # lower the target from 2 mm above the skin to the skin over the first 100k steps (~4200 iterations),
+    # then hold it; logged as Curriculum/lower_target/target_height_mm
+    lower_target = CurrTerm(func=mdp.lower_target,
+                            params={"start_mm": 2.0, "end_mm": 0.0, "start_step": 0, "end_step": 100_000})
+
+
+@configclass
+class SO101IncisionStageBEnvCfg(SO101IncisionStageATwoStrokeEnvCfg):
+    """Stage B: the stage-A task with the target lowered onto the skin (curriculum) and a depth cap.
+
+    Same observations and actions as stage A, so a stage-A checkpoint can be fine-tuned (--resume).
+    Depth = how far the tip is below the skin along the path normal (geometric, no tissue model)."""
+
+    rewards: StageBRewardsCfg = StageBRewardsCfg()
+    curriculum: StageBCurriculumCfg = StageBCurriculumCfg()
+
+    def __post_init__(self):
+        super().__post_init__()
+        self.terminations.below_skin.params["depth"] = 0.0005  # training hard limit: 0.5 mm into the skin
+
+    def play_mode(self):
+        super().play_mode()
+        # play and evaluate at the final target height (STAGE_B_TARGET_MM overrides, e.g. 0.5)
+        final = float(os.environ.get("STAGE_B_TARGET_MM", self.curriculum.lower_target.params["end_mm"]))
+        self.curriculum.lower_target.params.update(start_mm=final, end_mm=final)

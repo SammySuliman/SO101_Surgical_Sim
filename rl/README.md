@@ -124,6 +124,48 @@ Test trajectories never touch the scene or the training data.
    STAGE_A2_PATH=~/SO101_Surgical_Sim/rl/paths/test/mix_c.npz STAGE_A2_SLOWMO=0 uv run --extra isaacsim isaaclab play --rl_library rsl_rl --task IsaacContrib-Incision-StageA-TwoStroke-SO101 --num_envs 4 physics=isaacsim_physx --viz kit
    ```
 
+## Stage B: on the skin, with a depth cap (`IsaacContrib-Incision-StageB-SO101`)
+
+Stage B is the two-stroke task with three changes:
+- **Target height:** the target is lowered from 2 mm above the skin onto the skin during training. The curriculum term `lower_target` does this over the first 100k steps (about 4,200 PPO iterations), then holds the target on the skin. TensorBoard logs it as `Curriculum/lower_target/target_height_mm`.
+- **Depth cap:** the tip may go at most **0.0944 mm** into the skin, the cap agreed with the MPC team (`mdp_two_stroke.DEPTH_CAP`). Depth is geometric: how far the tip is below the skin along the path normal. There is no tissue model.
+- **Rewards and limits:**
+  - −5 per mm deeper than the cap (`depth`);
+  - a fine tracking term, exp(−d/0.3 mm) (`tracking_fine`), on top of the 3 mm one;
+  - no `too_low` term;
+  - training ends an episode 0.5 mm into the skin.
+
+Observations and actions are the same as stage A, so training can continue from the latest stage-A model. Both tasks log to the same experiment folder, and `--resume` loads the newest model there:
+```
+uv run --extra isaacsim isaaclab train --rl_library rsl_rl --task IsaacContrib-Incision-StageB-SO101 --num_envs 2048 physics=isaacsim_physx --max_iterations 8000 --resume
+```
+Each episode starts from one of the path file's perturbed start poses:
+- the tip up to 1 mm along and across the path;
+- 0–1 mm above the skin, never in it;
+- bevel and edge yaw up to 3° off.
+
+Watch `Curriculum/episode_stats/max_depth_mm`, `pct_steps_within_cap` and `rms_path_err_mm`.
+
+## Evaluation data (for the comparison with the MPC)
+
+Play mode writes the shared metrics when these variables are set:
+
+| Variable | Effect |
+|---|---|
+| `STAGE_A2_CSV=~/eval/name.csv` | One row per env per step in `name.csv`: progress, tracking error, signed tip distance (mm, + above the skin), depth, depth verdict (within 0.0944 mm), bevel, edge yaw, lag, and wall time per step. One row per episode in `name_episodes.csv`: completed, end reason, RMS and max tracking error, max depth, % of steps within the cap, and bevel. |
+| `STAGE_A2_EVAL=1` | Only stroke completion or the 20 s time-out ends an episode. Leaving the path, going too deep and the rest are recorded, not cut short. |
+| `STAGE_A2_SAFETY=1` | Stage E safety filter (`so101_incision/safety_two_stroke.py`). Before each action, it predicts the tip depth with the planner's kinematics and removes only the part of the joint motion that would take the tip past half the cap. It is the closed-form solution of a one-constraint QP. The policy is unchanged; the `[EVAL]` line reports how often the filter acted and its cost in ms per step. |
+| `STAGE_A2_START_NOISE=0` | Start exactly on the path, the same start every time, for comparability with the MPC. |
+| `STAGE_A2_SLOWMO=0` | Run as fast as possible. |
+| `STAGE_B_TARGET_MM=0.5` | Play stage B with the target at that height instead of on the skin. |
+
+The `[EVAL]` line also reports:
+- RMS and worst tracking error;
+- maximum depth;
+- the share of steps within the cap.
+
+`python rl/time_policy.py` times one policy step (batch 1, CPU and GPU), the counterpart of the MPC's solve time. It uses the policy that play exports to `<run>/exported/policy.pt`.
+
 The legacy task runs as before, with `--task IsaacContrib-Incision-StageA-SO101`. `STAGE_A_PATH` defaults to `rl/legacy/stage_a_path_v1.npz`.
 
 ## Design (two-stroke task)

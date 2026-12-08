@@ -36,3 +36,9 @@ class StageAPPORunnerCfg(RslRlOnPolicyRunnerCfg):
 class StageATwoStrokePPORunnerCfg(StageAPPORunnerCfg):
     max_iterations = 3000
     experiment_name = "so101_incision_stage_a_two_stroke"
+
+
+@configclass
+class StageBPPORunnerCfg(StageATwoStrokePPORunnerCfg):
+    # same experiment folder as the two-stroke stage A, so --resume continues from the latest stage-A model
+    max_iterations = 8000

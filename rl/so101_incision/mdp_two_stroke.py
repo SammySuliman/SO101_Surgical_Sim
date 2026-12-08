@@ -16,9 +16,11 @@ with the planner's mounting angle c. With skin normal n, travel heading t and b 
 bevel = asin(h.b), lean = asin(h.t), edge yaw = angle of e (projected into the skin plane) from t.
 """
 
+import csv
 import glob
 import math
 import os
+import time
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -36,6 +38,7 @@ LOOKAHEAD = (5, 10, 20, 30, 40)  # observed path points ahead [indices]
 OBS_SCALE = 100.0  # metres -> centimetres
 # moving reference: advances at the target tip speed (3 mm/s at 50 Hz control, 0.18 mm spacing)
 REF_INDICES_PER_STEP = 0.003 * 0.02 / 0.00018
+DEPTH_CAP = 0.0000944  # stage B: the tip may go at most 0.0944 mm into the skin (agreed with the MPC team)
 AHEAD_ALLOWANCE = 3  # path indices (~0.5 mm) the tip may lead the reference and still earn progress
 # (17 = 3 mm let the policy run ~5 mm ahead and drift ~1.6 mm off the path over the last quarter;
 #  8 = 1.5 mm still drifted >3 mm off near the end of an unseen shape)
@@ -85,8 +88,8 @@ def load_paths(files):
     keys = ("target", "surface", "normal", "heading", "joints")
     strokes = {k: [] for k in keys}
     starts = []  # perturbed start configurations (S, K, 5), if every file has them
-    last, mount = [], []
-    bevel_limit = None
+    last, mount, names = [], [], []
+    bevel_limit = lift = None
     for f in files:
         data = np.load(f)
         if "joints" not in data.files or data["joints"].ndim != 3:
@@ -97,21 +100,26 @@ def load_paths(files):
         n = data["target"].shape[1]
         last.extend([n - 1] * data["target"].shape[0])
         mount.extend([float(data["mount_angle_rad"])] * data["target"].shape[0])
+        names.extend([f"{Path(f).stem}/{k + 1}" for k in range(data["target"].shape[0])])
         if bevel_limit is None:
             bevel_limit = float(data["bevel_limit_rad"])
+        file_lift = float(data["lift_m"]) if "lift_m" in data.files else 0.002
+        if lift is not None and abs(file_lift - lift) > 1e-9:
+            raise ValueError(f"{f}: lift {file_lift} differs from the first file's {lift}")
+        lift = file_lift
     n_max = max(last) + 1
     pad = lambda a: np.concatenate([a, np.repeat(a[-1:], n_max - len(a), axis=0)])  # noqa: E731
     arrays = {k: np.stack([pad(a) for a in v]) for k, v in strokes.items()}
     if all(x is not None for x in starts) and len({x.shape for x in starts}) == 1:
         arrays["start_joints"] = np.stack(starts)
-    return arrays, np.array(last), np.array(mount), bevel_limit
+    return arrays, np.array(last), np.array(mount), bevel_limit, names, lift
 
 
 def _st(env) -> SimpleNamespace:
     st = getattr(env, "_stage_a2", None)
     if st is not None:
         return st
-    arrays, last, mount, bevel_limit = load_paths(path_files())
+    arrays, last, mount, bevel_limit, names, lift = load_paths(path_files())
     dev = env.device
     t = lambda k: torch.tensor(arrays[k], dtype=torch.float32, device=dev)  # noqa: E731
     robot = env.scene["robot"]
@@ -119,6 +127,8 @@ def _st(env) -> SimpleNamespace:
     st = SimpleNamespace(
         target=t("target"), surface=t("surface"), normal=t("normal"), heading=t("heading"), joints=t("joints"),
         stroke_last=torch.tensor(last, dtype=torch.long, device=dev),  # last valid index of each stroke
+        stroke_names=names,  # "<path file stem>/<stroke 1 or 2>" per stroke
+        lift=lift,  # current height of the target above the skin [m] (stage B lowers it, see set_lift)
         start_joints=t("start_joints") if "start_joints" in arrays else None,  # perturbed starts (S, K, 5)
         edge_axes=torch.tensor(np.stack([np.cos(mount), np.sin(mount), np.zeros_like(mount)], -1),
                                dtype=torch.float32, device=dev),  # per-stroke edge axis in the gripper frame
@@ -138,6 +148,10 @@ def _st(env) -> SimpleNamespace:
         ep_bevel_max=torch.zeros(n_env, device=dev),
         ep_lag_max=torch.zeros(n_env, device=dev),
         ep_dist_max=torch.zeros(n_env, device=dev),
+        ep_err_sq=torch.zeros(n_env, device=dev),  # sum of squared path distance [mm^2]
+        ep_depth_max=torch.zeros(n_env, device=dev),  # deepest the tip went into the skin [mm]
+        ep_in_cap=torch.zeros(n_env, device=dev),  # steps with depth <= DEPTH_CAP
+        ep_id=torch.zeros(n_env, dtype=torch.long, device=dev),  # episodes started per env (eval CSV)
         ref=torch.zeros(n_env, dtype=torch.long, device=dev),
         ref_dist=torch.zeros(n_env, device=dev),
         delta=torch.zeros(n_env, device=dev),
@@ -162,6 +176,14 @@ def _last(st) -> torch.Tensor:
 def edge_axis(st) -> torch.Tensor:
     """Each env's blade edge axis in the gripper frame (its stroke's mounting angle)."""
     return st.edge_axes[st.stroke]
+
+
+def set_lift(st, lift: float):
+    """Move the target to ``lift`` metres above the skin (stage A: 2 mm; stage B lowers it to the skin)."""
+    if abs(lift - st.lift) > 1e-12:
+        st.target = st.surface + lift * st.normal
+        st.lift = lift
+        st.step = -1  # recompute progress and distances against the new target
 
 
 def tip_pose(env):
@@ -255,7 +277,9 @@ def reset_at_stroke_start(env, env_ids: torch.Tensor, start_fraction_max: float 
     st.idx[env_ids] = idx
     st.start_idx[env_ids] = idx
     st.reset_step[env_ids] = env.common_step_counter
-    for buf in (st.ep_steps, st.ep_bevel_sum, st.ep_bevel_max, st.ep_lag_max, st.ep_dist_max):
+    st.ep_id[env_ids] += 1
+    for buf in (st.ep_steps, st.ep_bevel_sum, st.ep_bevel_max, st.ep_lag_max, st.ep_dist_max, st.ep_err_sq,
+                st.ep_depth_max, st.ep_in_cap):
         buf[env_ids] = 0.0
     st.ref[env_ids] = idx
     st.delta[env_ids] = 0.0
@@ -324,6 +348,22 @@ def too_low(env, floor: float) -> torch.Tensor:
     return (1000 * (floor - st.height).clamp(min=0.0)) ** 2
 
 
+def depth_over_cap(env, cap: float) -> torch.Tensor:
+    """Stage B: how far the tip is deeper than ``cap`` metres into the skin, in mm (0 within the cap)."""
+    st = _update(env)
+    return (1000 * (-st.height - cap)).clamp(min=0.0)
+
+
+def lower_target(env, env_ids, start_mm: float = 2.0, end_mm: float = 0.0, start_step: int = 0,
+                 end_step: int = 100_000) -> dict:
+    """Stage B curriculum: lower the target from ``start_mm`` to ``end_mm`` above the skin, linearly in
+    env steps (common_step_counter: 24 per PPO iteration), then hold it. Logged as Curriculum/lower_target/*."""
+    st = _st(env)
+    frac = min(max((env.common_step_counter - start_step) / max(1, end_step - start_step), 0.0), 1.0)
+    set_lift(st, (start_mm + frac * (end_mm - start_mm)) / 1000)
+    return {"target_height_mm": 1000 * st.lift}
+
+
 def bevel_penalty(env, scale_deg: float) -> torch.Tensor:
     """(bevel / scale)^2: 1 at the scale angle. Also accumulates the per-episode stats: the reward
     manager calls this exactly once per step (zero-weight terms are skipped, so they cannot log)."""
@@ -334,7 +374,81 @@ def bevel_penalty(env, scale_deg: float) -> torch.Tensor:
     st.ep_bevel_max = torch.maximum(st.ep_bevel_max, bevel)
     st.ep_lag_max = torch.maximum(st.ep_lag_max, (st.ref - st.idx).float() * 0.18)
     st.ep_dist_max = torch.maximum(st.ep_dist_max, st.dist * 1000)
+    depth = -1000 * st.height  # mm into the skin (negative = above it)
+    st.ep_err_sq += (1000 * st.dist) ** 2
+    st.ep_depth_max = torch.maximum(st.ep_depth_max, depth)
+    st.ep_in_cap += (depth <= 1000 * DEPTH_CAP).float()
+    if os.environ.get("STAGE_A2_CSV"):
+        _log_steps(env, st, depth)
     return (torch.rad2deg(st.bevel) / scale_deg) ** 2
+
+
+# --- evaluation CSV (play mode with STAGE_A2_CSV=<file>.csv; nothing is written in training) -------------
+
+STEP_COLUMNS = ["time_s", "env", "episode", "path", "progress", "ref_progress", "tracking_error_mm",
+                "signed_tip_distance_mm", "depth_mm", "depth_ok", "bevel_deg", "edge_yaw_deg", "lag_mm",
+                "target_height_mm", "step_wall_ms"]
+EPISODE_COLUMNS = ["env", "episode", "path", "completed", "end_reason", "duration_s", "progress",
+                   "rms_tracking_error_mm", "max_tracking_error_mm", "max_depth_mm", "pct_steps_within_cap",
+                   "mean_abs_bevel_deg", "max_abs_bevel_deg", "target_height_mm"]
+
+
+def _csv_writers(st):
+    """Open <STAGE_A2_CSV> (one row per env per step) and <stem>_episodes.csv (one row per episode)."""
+    if not hasattr(st, "csv_steps"):
+        steps_path = Path(os.environ["STAGE_A2_CSV"]).expanduser()
+        steps_path.parent.mkdir(parents=True, exist_ok=True)
+        eps_path = steps_path.with_name(steps_path.stem + "_episodes.csv")
+        st.csv_files = [open(steps_path, "w", newline=""), open(eps_path, "w", newline="")]
+        st.csv_steps, st.csv_eps = csv.writer(st.csv_files[0]), csv.writer(st.csv_files[1])
+        st.csv_steps.writerow(STEP_COLUMNS)
+        st.csv_eps.writerow(EPISODE_COLUMNS)
+        st.csv_wall = None
+        print(f"[CSV] writing {steps_path} and {eps_path}", flush=True)
+    return st.csv_steps, st.csv_eps
+
+
+def _log_steps(env, st, depth):
+    steps, _ = _csv_writers(st)
+    now = time.perf_counter()
+    wall_ms = "" if st.csv_wall is None else f"{1000 * (now - st.csv_wall):.2f}"
+    st.csv_wall = now
+    last = _last(st).float()
+    cols = torch.stack([
+        st.idx.float() / last, st.ref.float() / last, 1000 * st.dist, 1000 * st.height, depth,
+        torch.rad2deg(st.bevel), torch.rad2deg(st.edge_yaw), (st.ref - st.idx).float() * 0.18,
+    ], dim=1).cpu().numpy()
+    t_s = env.common_step_counter * env.step_dt
+    eps, strokes = st.ep_id.cpu().numpy(), st.stroke.cpu().numpy()
+    for e in range(env.num_envs):
+        prog, ref, err, signed, dep, bev, yaw, lag = cols[e]
+        steps.writerow([f"{t_s:.2f}", e, int(eps[e]), st.stroke_names[strokes[e]], f"{prog:.4f}", f"{ref:.4f}",
+                        f"{err:.4f}", f"{signed:.4f}", f"{dep:.4f}", int(dep <= 1000 * DEPTH_CAP),
+                        f"{bev:.2f}", f"{yaw:.2f}", f"{lag:.2f}", f"{1000 * st.lift:.3f}", wall_ms])
+
+
+def _log_episodes(env, st, env_ids):
+    _, eps = _csv_writers(st)
+    tm = env.termination_manager
+    reasons = {name: tm.get_term(name)[env_ids].bool().cpu().numpy() for name in tm.active_terms}
+    last = st.stroke_last[st.stroke[env_ids]].float()
+    steps = st.ep_steps[env_ids].clamp(min=1)
+    rows = torch.stack([
+        st.ep_steps[env_ids] * env.step_dt, (st.idx[env_ids] - st.start_idx[env_ids]).float() / last,
+        (st.ep_err_sq[env_ids] / steps).sqrt(), st.ep_dist_max[env_ids], st.ep_depth_max[env_ids],
+        100 * st.ep_in_cap[env_ids] / steps, st.ep_bevel_sum[env_ids] / steps, st.ep_bevel_max[env_ids],
+    ], dim=1).cpu().numpy()
+    ids, strokes, ep = env_ids.cpu().numpy(), st.stroke[env_ids].cpu().numpy(), st.ep_id[env_ids].cpu().numpy()
+    for i, e in enumerate(ids):
+        if st.ep_steps[e] == 0:  # the start-up reset: no episode yet
+            continue
+        why = "+".join(name for name, hit in reasons.items() if hit[i]) or "?"
+        dur, prog, rms, emax, dmax, pct, bmean, bmax = rows[i]
+        eps.writerow([int(e), int(ep[i]), st.stroke_names[strokes[i]], int("stroke_done" in why), why,
+                      f"{dur:.2f}", f"{prog:.4f}", f"{rms:.4f}", f"{emax:.4f}", f"{dmax:.4f}", f"{pct:.1f}",
+                      f"{bmean:.2f}", f"{bmax:.2f}", f"{1000 * st.lift:.3f}"])
+    for f in st.csv_files:
+        f.flush()
 
 
 def episode_stats(env, env_ids) -> dict:
@@ -348,6 +462,8 @@ def episode_stats(env, env_ids) -> dict:
         env_ids = torch.arange(env.num_envs, device=env.device)
     if len(env_ids) == 0:
         return {}
+    if os.environ.get("STAGE_A2_CSV"):
+        _log_episodes(env, st, env_ids)
     last = st.stroke_last[st.stroke[env_ids]]
     frac = (st.idx[env_ids] - st.start_idx[env_ids]).float() / last.float()
     steps = st.ep_steps[env_ids].clamp(min=1)
@@ -359,6 +475,9 @@ def episode_stats(env, env_ids) -> dict:
         "max_lag_mm": st.ep_lag_max[env_ids].mean().item(),
         "max_path_dist_mm": st.ep_dist_max[env_ids].mean().item(),
         "final_lag_mm": ((st.ref[env_ids] - st.idx[env_ids]).float() * 0.18).mean().item(),
+        "rms_path_err_mm": (st.ep_err_sq[env_ids] / steps).sqrt().mean().item(),
+        "max_depth_mm": st.ep_depth_max[env_ids].mean().item(),
+        "pct_steps_within_cap": (100 * st.ep_in_cap[env_ids] / steps).mean().item(),
     }
 
 
