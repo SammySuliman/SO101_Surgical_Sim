@@ -118,7 +118,9 @@ def _evaluate(env, st):
     st.eval_bevel_max = max(st.eval_bevel_max, bevel.max().item())
     st.eval_dist_max = max(st.eval_dist_max, 1000 * st.dist.max().item())
     depth = -1000 * st.height
-    st.eval_depth_max = max(st.eval_depth_max, depth.max().item())
+    near = st.dist <= 0.003  # depth is only meaningful near the path (see mdp.bevel_penalty)
+    if near.any():
+        st.eval_depth_max = max(st.eval_depth_max, depth[near].max().item())
     st.eval_in_cap += int((depth <= 1000 * st.band_high).sum())
     st.eval_in_band += int(((depth >= 1000 * st.band_low) & (depth <= 1000 * st.band_high)).sum())
     st.eval_err_sq += float(((1000 * st.dist) ** 2).sum())

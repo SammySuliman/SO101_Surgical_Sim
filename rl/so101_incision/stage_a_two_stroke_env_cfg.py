@@ -105,6 +105,7 @@ class RewardsCfg:
     success = RewTerm(func=mdp.success, weight=20.0 / CONTROL_DT)  # +20 once per completed stroke
     failed = RewTerm(func=base_mdp.is_terminated_term, weight=-5.0 / CONTROL_DT,  # -5 once
                      params={"term_keys": ["off_path", "below_skin", "bevel_exceeded", "edge_lost", "fell_behind", "ran_ahead"]})
+    past_end: RewTerm | None = None  # generalization tasks only (see _gen_obs)
 
 
 @configclass
@@ -261,6 +262,8 @@ class SO101IncisionStageBBandEnvCfg(SO101IncisionStageBEnvCfg):
 
 def _gen_obs(cfg):
     cfg.observations.policy.path.params = {"lookahead": mdp.LOOKAHEAD_GEN, "heading_ahead": mdp.HEADING_AHEAD_GEN}
+    # -2 per mm beyond the end of the stroke: on mix_c the band model ran 2.6-4 mm past the end of stroke 1
+    cfg.rewards.past_end = RewTerm(func=mdp.past_end, weight=-2.0)
 
 
 @configclass

@@ -165,6 +165,12 @@ grows from 53 to 71 numbers, so these train from scratch (stage A, then stage B,
 hand-made variants and 25 random ones (`r00`-`r31` that the planner could place; scale 0.75-1.08, shift
 +-3 mm, rotation +-8 deg). `mix_c` stays held out.
 
+They also penalise running past the end of a stroke (`past_end`, -2 per mm): on `mix_c` the band model ran
+2.6-4 mm past the end of stroke 1, which produced every deep reading in that evaluation.
+
+Depth statistics (episode `max_depth_mm`, the play `[EVAL]` max) only count steps within 3 mm of the path,
+where the depth is measured against the right patch of skin; `summarize_eval.py` reports the off-path steps.
+
 ## Evaluation data (for the comparison with the MPC)
 
 Play mode writes the shared metrics when these variables are set:

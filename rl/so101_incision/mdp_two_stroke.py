@@ -152,7 +152,7 @@ def _st(env) -> SimpleNamespace:
         ep_lag_max=torch.zeros(n_env, device=dev),
         ep_dist_max=torch.zeros(n_env, device=dev),
         ep_err_sq=torch.zeros(n_env, device=dev),  # sum of squared path distance [mm^2]
-        ep_depth_max=torch.zeros(n_env, device=dev),  # deepest the tip went into the skin [mm]
+        ep_depth_max=torch.zeros(n_env, device=dev),  # deepest the tip went into the skin within 3 mm of the path [mm]
         ep_in_cap=torch.zeros(n_env, device=dev),  # steps with depth <= band_high (the cap)
         ep_in_band=torch.zeros(n_env, device=dev),  # steps with band_low <= depth <= band_high
         band_low=0.0,  # depth band [m into the skin]; set by the lower_target curriculum term
@@ -402,7 +402,10 @@ def bevel_penalty(env, scale_deg: float) -> torch.Tensor:
     st.ep_dist_max = torch.maximum(st.ep_dist_max, st.dist * 1000)
     depth = -1000 * st.height  # mm into the skin (negative = above it)
     st.ep_err_sq += (1000 * st.dist) ** 2
-    st.ep_depth_max = torch.maximum(st.ep_depth_max, depth)
+    # deepest point only while the tip is within 3 mm of the path: farther off, the skin at the nearest
+    # path point is the wrong reference (e.g. past the end of a stroke) and the number means nothing
+    near = st.dist <= 0.003
+    st.ep_depth_max = torch.where(near, torch.maximum(st.ep_depth_max, depth), st.ep_depth_max)
     st.ep_in_cap += (depth <= 1000 * st.band_high).float()
     st.ep_in_band += ((depth >= 1000 * st.band_low) & (depth <= 1000 * st.band_high)).float()
     if os.environ.get("STAGE_A2_CSV"):
@@ -525,6 +528,17 @@ def stroke_done(env, margin: int = 2) -> torch.Tensor:
     st = _update(env)
     last = _last(st)
     return (st.idx >= last - margin) & (st.ref >= last - FINISH_WINDOW)
+
+
+def past_end(env) -> torch.Tensor:
+    """How far the tip is beyond the end of the stroke along the path's final heading, in mm (0 before
+    it). On the unseen mix_c shape the policy ran 2.6-4 mm past the end of stroke 1, leaving the path
+    where the depth cannot be measured."""
+    st = _update(env)
+    tip, _ = tip_pose(env)
+    last = _last(st)
+    beyond = ((tip - st.target[st.stroke, last]) * st.heading[st.stroke, last]).sum(-1)
+    return 1000 * beyond.clamp(min=0.0)
 
 
 def success(env) -> torch.Tensor:
