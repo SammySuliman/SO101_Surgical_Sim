@@ -245,7 +245,15 @@ The current runner accepts a **matched pair** consisting of a closed spline-inpu
 2. Fit a periodic spline using the drawn anchors. Check its two-way deviation from the raw stroke and check its signed distance to the hand. If it misses the stroke or dips too deep, add surface samples in the affected spans and refit. For the bundled ellipse, we obtained those extra samples by projecting a denser sampling of the raw polyline to its nearest points on the hand mesh. The repository includes the spline loader and checkers. That mesh-guided refit is still a separate preparation step.
 3. Generate a joint warm start for the fitted contour with `check_contour_reachability.py --csv`. This initial IK checks tip reachability, continuity, and joint limits. Check the **whole scalpel mesh** for the new joint trajectory and adjust the posture wherever the tip fits but the tool body exceeds the cap. The bundled warm start includes that extra clearance work. The reachability CLI alone does not do it.
 4. Put the fitted JSON and validated warm-start CSV in `util/mpcc_data/`. In your runner tab, change the two filenames in `ContourReference.from_json(...)` and `load_joint_seed(...)` to the new pair. Keep the bundled pair for regression tests. The JSON needs closed hand-local points in metres. The CSV uses the same header as the bundled seed, five joint angles in radians, and progress from 0 to 1 with identical first and last joint angles.
-5. Run the controller in the same hand placement used to generate the seed. The runner checks that the seed's starting tip pose matches the contour. For a relocated hand, regenerate and validate the starting pose and warm start before running this draft.
+5. Run the controller with the chosen hand pose. The runner checks whether the supplied seed still matches the contour. If it does not, the runner attempts to generate and validate a replacement before commanding the starting pose.
+
+### Reposition the hand before a run
+
+1. Stop the timeline and move or rotate the `/World/HandFrame` prim. This carries the hand surface and the contour together.
+2. Press **Play** and rerun `util/run_mpcc_in_isaac.py`. If the old seed misses the contour, the runner uses the live `HandFrame` to solve IK around the same loop. It checks closure, joint limits, rates, sampled tip tracking error, and full-tool depth at sampled poses when the depth cap is enabled.
+3. A successful replan prints the path to a `relocated_seed_*.csv` in the OS temporary directory. The current run uses the new seed automatically. If no tested branch passes, the runner reports the failure before commanding the arm to the start. Keep the hand fixed during the lap and rerun after repositioning it again.
+
+This replan covers the contour loop. The runner still initializes directly at the first joint pose, so the approach from a resting pose remains a separate task.
 
 ### Run the offline checks
 
@@ -312,6 +320,7 @@ The current tool USD shows the scalpel handle, with `tool_tip` marking its far e
 | [`check_contour_reachability.py`](util/check_contour_reachability.py) | Terminal tool for position-only IK around the loop, joint-limit checks, and exporting a candidate warm-start CSV. |
 | [`scalpel_depth.py`](util/scalpel_depth.py) | Imported by the runner to load the active scalpel mesh and check its depth against the hand. |
 | [`so101_mpcc.py`](util/so101_mpcc.py) | Imported by the runner. Solves for bounded joint and progress increments from the measured state. |
+| [`relocate_joint_seed.py`](util/relocate_joint_seed.py) | Imported by the runner to regenerate and validate the joint warm start after hand repositioning. |
 | [`run_mpcc_in_isaac.py`](util/run_mpcc_in_isaac.py) | The Script Editor entry point. Connects the solver, reference, drive feedback, and depth monitor to Isaac Sim physics and logs the run. |
 | [`scene_report.py`](util/scene_report.py) and [`clean_scene.py`](util/clean_scene.py) | Existing scene tools. Run the reporter in Script Editor to inspect placement. The cleanup utility creates a separate USD from an input and output path. |
 

@@ -2,10 +2,12 @@
 
 import builtins
 import csv
+from importlib import invalidate_caches, reload
 from datetime import datetime
 from pathlib import Path
 import sys
 from tempfile import gettempdir
+from types import ModuleType
 import time
 import traceback
 
@@ -36,12 +38,27 @@ def find_util_folder():
 FILES = find_util_folder()
 DATA = FILES / "mpcc_data"
 sys.path.insert(0, str(FILES))
+invalidate_caches()
 
+import check_contour_surface
+
+# Script Editor keeps imported modules alive across runs.
+if not hasattr(check_contour_surface, "hand_triangles_in_frame"):
+    reload(check_contour_surface)
 from contour_reference import ContourReference
 from hand_signed_distance import DEFAULT_MAX_DEPTH_M, HandSignedDistance
+
 from scalpel_depth import ScalpelDepthMonitor, tool_triangles_in_tip
 from so101_kinematics import JOINT_NAMES, ROBOT_PATH, SO101Kinematics
 from so101_mpcc import SO101MPCC
+
+# Load the new helper from disk even if Kit cached an older util directory listing.
+seed_source = FILES / "relocate_joint_seed.py"
+if not seed_source.is_file():
+    raise RuntimeError(f"Missing MPCC helper alongside the runner: {seed_source}")
+seed_relocation = ModuleType("relocate_joint_seed")
+seed_relocation.__file__ = str(seed_source)
+exec(compile(seed_source.read_bytes(), str(seed_source), "exec"), vars(seed_relocation))
 
 ENABLE_DEPTH_CAP = True
 MAX_DEPTH_MM = 1000 * DEFAULT_MAX_DEPTH_M
@@ -73,6 +90,7 @@ class MPCCSession:
         if not self.hand:
             raise ValueError("HandFrame is missing.")
         self.hand_from_world = self.read_hand_transform()
+        self.prepared_hand_from_world = self.hand_from_world.copy()
         start_tip = self.hand_from_world @ self.model.tip_pose(seed(0))
         if np.linalg.norm(start_tip[:3, 3] - contour.position(0)) > 0.00025:
             raise ValueError("The fixed starting pose does not match this HandFrame and contour.")
@@ -128,6 +146,9 @@ class MPCCSession:
         """Run after a physics step and send targets for the following step."""
         if not np.isclose(dt, 1/60, rtol=1e-3):
             raise RuntimeError(f"This draft expects 60 Hz physics. Measured dt was {dt:g} s.")
+        hand_from_world = self.read_hand_transform()
+        if not np.allclose(hand_from_world, self.prepared_hand_from_world, atol=1e-8, rtol=0):
+            raise RuntimeError("HandFrame moved during the run. Stop and rerun to prepare a new joint seed.")
         measured = self.arm.get_dof_positions()[0, self.joints].copy()
         if self.warmup < 9.0:
             if self.warmup >= 3.0:
@@ -136,7 +157,7 @@ class MPCCSession:
             self.warmup += dt
             return False
 
-        self.hand_from_world = self.read_hand_transform()
+        self.hand_from_world = hand_from_world
         tip = self.tip_to_hand()
         signed = self.field(tip[:3, 3])
         fraction = min(self.segment_tick / CONTROL_STEPS, 1.)
@@ -233,10 +254,24 @@ async def start():
         raise RuntimeError("The SO-101 physics articulation is unavailable.")
     contour = ContourReference.from_json(DATA / "surface_path_drag_refit.json")
     seed = load_joint_seed(DATA / "contour_drag_clearance_seed.csv")
-    field = HandSignedDistance.from_stage(root)
+    field = HandSignedDistance(check_contour_surface.hand_triangles_in_frame(stage))
     cap = MAX_DEPTH_MM / 1000 if ENABLE_DEPTH_CAP else None
     if cap is not None and (not np.isfinite(cap) or cap < 0):
         raise ValueError("MAX_DEPTH_MM must be a finite nonnegative number.")
+    model = SO101Kinematics.from_stage(stage)
+    hand = stage.GetPrimAtPath("/World/HandFrame")
+    hand_to_world = np.asarray(UsdGeom.XformCache().GetLocalToWorldTransform(hand)).T.copy()
+    if seed_relocation.seed_tracking_error(model, contour, seed, hand_to_world, np.linspace(0, 1, 17)).max() > 1e-5:
+        print("Preparing a new joint trajectory for the current HandFrame. The arm will wait.")
+        monitor = (ScalpelDepthMonitor(field.nearest.triangles, tool_triangles_in_tip(stage, model))
+                   if cap is not None else None)
+        seed = seed_relocation.regenerate_seed(model, contour, seed, hand_to_world, field, monitor, cap, LAP_SECONDS)
+        log_folder = Path(gettempdir()) / "so101_mpcc_runs"
+        log_folder.mkdir(exist_ok=True)
+        seed_file = log_folder / f"relocated_seed_{datetime.now():%Y%m%d_%H%M%S_%f}.csv"
+        np.savetxt(seed_file, np.column_stack((seed.x, seed(seed.x))), delimiter=",",
+                   header="s," + ",".join(f"{name}_rad" for name in JOINT_NAMES), comments="")
+        print(f"SO-101 relocated joint seed: {seed_file}")
     session = MPCCSession(stage, arm, contour, seed, field, cap, print)
     session.initialize_pose()
     sim.update_articulations_kinematic()
