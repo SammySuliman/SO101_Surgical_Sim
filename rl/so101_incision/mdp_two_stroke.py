@@ -34,7 +34,10 @@ PATH_FILE = os.environ.get(
 )
 TIP_OFFSET = (-0.0022, -0.0007, -0.1498)  # scalpel tip in the gripper link frame [m]
 WINDOW = range(-10, 31)  # progress search window [indices, ~0.18 mm each]
-LOOKAHEAD = (5, 10, 20, 30, 40)  # observed path points ahead [indices]
+LOOKAHEAD = (5, 10, 20, 30, 40)  # observed path points ahead [indices] (~0.9-7 mm)
+# generalization tasks (*-Gen-*): look ~15 mm ahead and also see the travel heading ahead (curvature)
+LOOKAHEAD_GEN = (5, 10, 20, 30, 40, 55, 70, 85)
+HEADING_AHEAD_GEN = (20, 40, 85)
 OBS_SCALE = 100.0  # metres -> centimetres
 # moving reference: advances at the target tip speed (3 mm/s at 50 Hz control, 0.18 mm spacing)
 REF_INDICES_PER_STEP = 0.003 * 0.02 / 0.00018
@@ -297,14 +300,22 @@ def reset_at_stroke_start(env, env_ids: torch.Tensor, start_fraction_max: float 
 # --- observations -----------------------------------------------------------
 
 
-def path_obs(env) -> torch.Tensor:
+def path_obs(env, lookahead=None, heading_ahead=()) -> torch.Tensor:
     """Lookahead vectors, current error, moving-reference error and lag, normal, heading, height,
-    progress, stroke id, blade angles."""
+    progress, stroke id, blade angles [, travel heading at the ``heading_ahead`` points].
+
+    ``lookahead`` (indices, default LOOKAHEAD) and ``heading_ahead`` change the observation size, so a
+    model trained with one setting cannot be resumed or played with another."""
     st = _update(env)
     tip, _ = tip_pose(env)
     last = _last(st)
-    ahead_idx = torch.minimum(st.idx[:, None] + st.ahead[None], last[:, None])
-    ahead = st.target[st.stroke[:, None], ahead_idx] - tip[:, None]  # (E, 5, 3)
+    ahead_steps = st.ahead if lookahead is None else torch.tensor(lookahead, device=st.idx.device)
+    ahead_idx = torch.minimum(st.idx[:, None] + ahead_steps[None], last[:, None])
+    ahead = st.target[st.stroke[:, None], ahead_idx] - tip[:, None]  # (E, len(lookahead), 3)
+    extra = []
+    if heading_ahead:
+        h_idx = torch.minimum(st.idx[:, None] + torch.tensor(heading_ahead, device=st.idx.device)[None], last[:, None])
+        extra = [st.heading[st.stroke[:, None], h_idx].flatten(1)]
     here = st.target[st.stroke, st.idx] - tip
     to_ref = st.target[st.stroke, st.ref] - tip
     lag = (st.ref - st.idx).float() / 100.0
@@ -314,7 +325,7 @@ def path_obs(env) -> torch.Tensor:
         [OBS_SCALE * ahead.flatten(1), OBS_SCALE * here, OBS_SCALE * to_ref, lag[:, None],
          st.normal[st.stroke, st.idx],
          st.heading[st.stroke, st.idx], OBS_SCALE * st.height[:, None], progress[:, None], stroke,
-         torch.stack([st.bevel.sin(), st.lean.sin(), st.edge_yaw.sin(), st.edge_yaw.cos()], dim=-1)],
+         torch.stack([st.bevel.sin(), st.lean.sin(), st.edge_yaw.sin(), st.edge_yaw.cos()], dim=-1)] + extra,
         dim=-1,
     )
 

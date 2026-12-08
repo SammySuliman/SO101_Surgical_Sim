@@ -156,6 +156,15 @@ are written to the eval CSVs (`in_band`, `band_low_mm`, `band_high_mm`, `pct_ste
 `summarize_eval.py` uses them. The safety filter (`STAGE_A2_SAFETY=1`) keeps the predicted depth
 halfway between the target depth and the cap (0.0708 mm here; 0.0472 mm with the target on the skin).
 
+## Generalization tasks (`IsaacContrib-Incision-StageA-Gen-SO101`, `-StageB-Gen-`, `-StageB-Band-Gen-`)
+
+The same tasks with a longer view of the path: lookahead points up to 85 indices (~15 mm) ahead instead
+of 40 (~7 mm), plus the travel heading 20, 40 and 85 indices ahead (how the path turns). The observation
+grows from 53 to 71 numbers, so these train from scratch (stage A, then stage B, then the band, each
+`--resume`) in their own folder `logs/rsl_rl/so101_incision_gen`. Trained on 41 shapes: the original, 15
+hand-made variants and 25 random ones (`r00`-`r31` that the planner could place; scale 0.75-1.08, shift
++-3 mm, rotation +-8 deg). `mix_c` stays held out.
+
 ## Evaluation data (for the comparison with the MPC)
 
 Play mode writes the shared metrics when these variables are set:

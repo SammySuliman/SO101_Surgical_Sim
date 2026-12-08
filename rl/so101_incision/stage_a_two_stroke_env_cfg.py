@@ -252,3 +252,33 @@ class SO101IncisionStageBBandEnvCfg(SO101IncisionStageBEnvCfg):
 
     rewards: StageBBandRewardsCfg = StageBBandRewardsCfg()
     curriculum: StageBBandCurriculumCfg = StageBBandCurriculumCfg()
+
+
+# --- generalization (*-Gen-*): ~15 mm lookahead plus the travel heading ahead ------------------------------------
+# A different observation size, so these tasks train from scratch (stage A) in their own experiment folder
+# (so101_incision_gen) and their stage B / band runs --resume from there.
+
+
+def _gen_obs(cfg):
+    cfg.observations.policy.path.params = {"lookahead": mdp.LOOKAHEAD_GEN, "heading_ahead": mdp.HEADING_AHEAD_GEN}
+
+
+@configclass
+class SO101IncisionStageAGenEnvCfg(SO101IncisionStageATwoStrokeEnvCfg):
+    def __post_init__(self):
+        super().__post_init__()
+        _gen_obs(self)
+
+
+@configclass
+class SO101IncisionStageBGenEnvCfg(SO101IncisionStageBEnvCfg):
+    def __post_init__(self):
+        super().__post_init__()
+        _gen_obs(self)
+
+
+@configclass
+class SO101IncisionStageBBandGenEnvCfg(SO101IncisionStageBBandEnvCfg):
+    def __post_init__(self):
+        super().__post_init__()
+        _gen_obs(self)
