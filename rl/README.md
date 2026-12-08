@@ -164,6 +164,10 @@ The `[EVAL]` line also reports:
 - maximum depth;
 - the share of steps within the cap.
 
+`python rl/summarize_eval.py` reads every run in `~/eval` and prints one Markdown table. **Success** there is strict: the stroke completed, the tip stayed within 3 mm of the path the whole time, and it never went past the cap. In `STAGE_A2_EVAL=1` runs, "completed" alone can count strokes that drifted far off the path and came back. The table also reports the share of steps **in the band**, with the tip 0–0.0944 mm into the skin, actually cutting. Depth is measured against the skin at the nearest path point, so it is only meaningful near the path: max depth uses steps within 3 mm of it.
+
+The safety filter only acts within 3 mm of the path, for the same reason. On an unseen shape, filtering against the wrong skin plane far from the path made the policy worse.
+
 `python rl/time_policy.py` times one policy step (batch 1, CPU and GPU), the counterpart of the MPC's solve time. It uses the policy that play exports to `<run>/exported/policy.pt`.
 
 The legacy task runs as before, with `--task IsaacContrib-Incision-StageA-SO101`. `STAGE_A_PATH` defaults to `rl/legacy/stage_a_path_v1.npz`.

@@ -12,6 +12,8 @@ Each step, before the action is applied, the filter predicts how deep the tool t
 If depth_next would exceed MARGIN x cap, the filter removes only the part of dq that pushes deeper:
 the smallest change to dq (in joint space) that brings the predicted depth back to MARGIN x cap. This
 is the closed-form solution of a one-constraint QP, so motion along the skin is left alone.
+The filter only acts while the tip is within ENGAGE_DIST (3 mm) of the path, where the tangent-plane
+skin model is valid.
 
 It is only built when STAGE_A2_SAFETY=1. Training never imports Isaac Lab's action internals through
 here, and the policy is the same with and without the filter. Interventions are counted in
@@ -29,6 +31,11 @@ import torch
 from . import mdp_two_stroke as mdp
 
 MARGIN = 0.5  # keep the predicted depth under half the cap
+# act only while the tip is within this distance of the path: the skin is modelled as the tangent plane
+# at the nearest path point, which is only valid near the path. Far from it (on an unseen shape the
+# policy drifted up to 60 mm away) that plane is the wrong skin, and filtering against it made the
+# policy worse (completion 100% -> 52%, bevel up to 59 deg).
+ENGAGE_DIST = 0.003
 FD_EPS = 1e-5  # finite-difference step for the Jacobian [rad]
 
 
@@ -100,6 +107,8 @@ def safe_action_cfg(cfg, cap: float):
             grad = depth_gradient(self._model, q, normal)
             dq = steps * delta.detach().cpu().numpy().astype(float)
             safe, hit = filter_dq(dq, depth_now, grad, MARGIN * cap)
+            near = (st.dist <= ENGAGE_DIST).detach().cpu().numpy()
+            safe[~near], hit = dq[~near], hit & near
             if hit.any():
                 delta[:] = torch.as_tensor(safe / steps, dtype=delta.dtype, device=delta.device)
             st.safety_hits = getattr(st, "safety_hits", 0) + int(hit.sum())
