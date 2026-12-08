@@ -152,6 +152,18 @@ Max 4 IEEE pages. Page budget in brackets. `TODO` = waiting on someone/something
   - Unseen shape: the band model generalizes much better than stage B. Strict success rose from 0 % to 54 %, RMS tracking error fell from 2.34 to 0.36 mm, and steps in the band rose from 51 % to 92–96 %.
     - Every deep reading on `mix_c` comes from one place: the tip runs 2.6–4 mm past the end of stroke 1, where the skin at the nearest path point is the wrong reference for depth. None comes from the middle of a cut.
     - Fix in the generalization runs: a penalty for running past the end of the stroke, a ~15 mm lookahead with the heading ahead, and 41 training shapes (25 more random ones).
+- Generalization attempt (`IsaacContrib-Incision-StageA-Gen-SO101` → `-StageB-Gen-` → `-StageB-Band-Gen-`): 41 training shapes (25 more random variants: scale 0.75–1.08, shift ±3 mm, rotation ±8°), lookahead extended from ~7 to ~15 mm plus the path heading ahead (observation 53 → 71 numbers), and a −2/mm penalty for running past the end of a stroke. Trained from scratch: 8,000 + 8,000 + 5,000 iterations (~70 min).
+  - Training ended worse than the band model: 72 % completion (band model: 96 %), 80 % of steps in the band (92 %), RMS path error 1.17 mm (0.46 mm). 22 % of episodes ended for running ahead of the reference.
+  - The new shapes are not harder: every shape needs 1.4–1.6°/step of joint motion at 3 mm/s, well under the 3.4°/step action limit. More likely the larger input and 2.5× more shapes needed more training than we gave it.
+
+  | Run | Success | RMS track err | Max track err (median) | Steps within cap | Steps in band | Max depth (near path) | Worst bevel |
+  |---|---|---|---|---|---|---|---|
+  | Gen, training contour | 0 % | 1.12 mm | 1.83 mm | 99.3 % | 89.6 % | 0.160 mm | 9.9° |
+  | Gen, unseen shape (`mix_c`) | 0 % | 0.92 mm | 1.53 mm | 88.0 % | 87.5 % | 0.225 mm | 22.2° |
+
+  - The end-of-stroke penalty worked: the deepest point on `mix_c` fell from 1.0–2.0 mm to 0.225 mm, and the per-stroke worst path distance is the smallest of all models (1.5–1.8 mm).
+  - Everything else got worse. The policy stalls (falls up to 8 mm behind the reference) and then lunges to catch up, and it briefly exceeds the cap once in every stroke, so strict success is 0 %. Its blade reaches 22° at the end of stroke 1 on `mix_c`.
+  - Conclusion: the band model stays the main result. Better generalization needs longer training (or a curriculum over shapes), not just more shapes and a longer view.
   - Not done: stage C (resistance force, stiffness randomization). Stage D is partly covered by 16 hand placements and the perturbed starts.
 
 ## 6. Conclusion [0.2 p]
@@ -159,7 +171,8 @@ Max 4 IEEE pages. Page budget in brackets. `TODO` = waiting on someone/something
 - Aiming 0.047 mm into the skin with a band reward, RL actually cuts: with the safety filter, the tip stays 0–0.0944 mm deep on 99.7 % of steps, with 100 % success and 0.47 mm RMS tracking error on the trained contour.
 - A policy step costs about 0.01–0.04 ms.
 - Weakness: unseen contours. Stage B: 0 % strict success and 2–4 mm RMS tracking error. The band model: 54 % success and 0.36 mm RMS; its remaining failures are overshooting the end of a stroke.
-- Next: generalization runs (41 shapes, longer lookahead, end-of-stroke penalty); stage C (tissue resistance).
+- A generalization attempt (41 shapes, 15 mm lookahead, end-of-stroke penalty) removed the end-of-stroke overshoot but, with the same training budget, tracked worse (0.9–1.2 mm RMS) and stalled mid-stroke.
+- Next: longer training or a shape curriculum for generalization; stage C (tissue resistance).
 
 ## References [0.2 p]
 - Schulman 2017 (PPO); Isaac Lab; ORBIT-Surgical; LapGym; MR-MPCC; one CMDP/Lagrangian paper; one CBF safety-filter paper; class readings.
