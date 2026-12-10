@@ -118,7 +118,14 @@ def main():
     p.add_argument("--policy-A", default=None, help="exported PPO policy for Depth A (band model)")
     p.add_argument("--policy-B", default=None, help="exported PPO policy for Depth B (deep model)")
     p.add_argument("--list", action="store_true")
+    p.add_argument("--affinity", default=None, help="hex CPU mask for the workers, e.g. FFFF0000 = 2nd CCD")
     args = p.parse_args()
+    if args.affinity:  # children inherit the CPU set and the below-normal priority (keeps training responsive)
+        import ctypes
+
+        k32 = ctypes.windll.kernel32
+        k32.SetProcessAffinityMask(k32.GetCurrentProcess(), ctypes.c_size_t(int(args.affinity, 16)))
+        k32.SetPriorityClass(k32.GetCurrentProcess(), 0x4000)
     policies = {d: str(Path(v).resolve()) for d, v in (("A", args.policy_A), ("B", args.policy_B)) if v}
     todo = [j for j in jobs(policies) if j[0] in args.groups or args.list]
     if args.only:
