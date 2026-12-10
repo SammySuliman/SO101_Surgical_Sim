@@ -171,7 +171,29 @@ def _st(env) -> SimpleNamespace:
     )
     st.n_strokes = st.target.shape[0]
     env._stage_a2 = st
+    if os.environ.get("STAGE_A2_DEBUG"):
+        print_robot_drives(env, robot)
     return st
+
+
+def print_robot_drives(env, robot) -> None:
+    """STAGE_A2_DEBUG: the joint drives, limits and defaults PhysX actually uses (P1 record), env 0."""
+    data = robot.data
+    rows = {
+        "default_pos_rad": data.default_joint_pos, "stiffness_Nm_per_rad": data.joint_stiffness,
+        "damping_Nms_per_rad": data.joint_damping, "effort_limit_Nm": data.joint_effort_limits,
+        "vel_limit_rad_s": data.joint_vel_limits, "armature": data.joint_armature,
+        "friction_coeff": data.joint_friction_coeff,
+    }
+    print(f"[STAGE_A2] robot {robot.cfg.spawn.usd_path} variants {robot.cfg.spawn.variants}; "
+          f"gravity {tuple(env.sim.cfg.gravity)}; physics dt {env.sim.cfg.dt}; decimation {env.cfg.decimation}")
+    print(f"[STAGE_A2] joints {robot.joint_names}")
+    for name, value in rows.items():
+        v = value.torch[0] if hasattr(value, "torch") else value[0]
+        print(f"[STAGE_A2]   {name:22s} {[round(float(x), 6) for x in v]}")
+    lim = data.joint_pos_limits
+    lim = lim.torch[0] if hasattr(lim, "torch") else lim[0]
+    print(f"[STAGE_A2]   {'pos_limits_rad':22s} {[[round(float(a), 4), round(float(b), 4)] for a, b in lim]}")
 
 
 def _last(st) -> torch.Tensor:
@@ -248,9 +270,31 @@ def _update(env) -> SimpleNamespace:
 # --- events ---------------------------------------------------------------
 
 
+def gravity_hold_offset(robot, env_ids: torch.Tensor) -> torch.Tensor:
+    """Joint-target offsets (E, dofs) that hold the arm still under gravity at its current joint positions.
+
+    The realistic robot's drives are springs, torque = k (target - q) (their damping is ~0), so a target
+    equal to the start joints lets the arm sag ~1-3 mm at the tip within 40 ms of a reset. With
+    target = q + tau_g / k the drive torque cancels gravity and the episode starts at rest, like the MPCC
+    runner's settle phase. tau_g comes from PhysX (generalized gravity-compensation forces for the joint
+    positions just written); k is the drive stiffness PhysX uses.
+    """
+    import warp as wp
+
+    if robot.data.has_joint_ordering:
+        raise NotImplementedError("gravity_hold_offset assumes PhysX joint order = Isaac Lab joint order")
+    tau = wp.to_torch(robot.root_view.get_gravity_compensation_forces())[env_ids]
+    stiffness = robot.data.joint_stiffness.torch[env_ids]
+    return tau / stiffness.clamp(min=1e-6)
+
+
 def reset_at_stroke_start(env, env_ids: torch.Tensor, start_fraction_max: float = 0.0,
-                          gripper_rad: float | None = None, start_noise: bool = False):
+                          gripper_rad: float | None = None, start_noise: bool = False,
+                          hold_gravity: bool = False):
     """Start a random stroke (1 or 2 of a random path file) at apex A with the planner's joints.
+
+    ``hold_gravity`` (realistic robot) offsets the joint targets so the arm starts at rest under gravity
+    (see :func:`gravity_hold_offset`); the joints themselves start exactly at the start configuration.
 
     ``start_fraction_max`` > 0 starts at a random point within that fraction of the stroke
     (a curriculum option; 0 = always at apex A, as agreed).
@@ -278,7 +322,8 @@ def reset_at_stroke_start(env, env_ids: torch.Tensor, start_fraction_max: float 
         q[:, robot.find_joints("gripper")[0][0]] = gripper_rad
     robot.write_joint_position_to_sim_index(position=q, env_ids=env_ids)
     robot.write_joint_velocity_to_sim_index(velocity=torch.zeros_like(q), env_ids=env_ids)
-    robot.set_joint_position_target_index(target=q, env_ids=env_ids)
+    target = q + gravity_hold_offset(robot, env_ids) if hold_gravity else q
+    robot.set_joint_position_target_index(target=target, env_ids=env_ids)
     st.stroke[env_ids] = stroke
     st.idx[env_ids] = idx
     st.start_idx[env_ids] = idx

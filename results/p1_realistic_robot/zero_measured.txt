@@ -1,0 +1,16 @@
+﻿[STAGE_A2] robot https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.2/Isaac/Robots/RobotStudio/so101_new_calib/so101_new_calib.usd variants {'Robot': 'Robot', 'Sensor': 'Sensors', 'Physics': 'PhysX'}; gravity (0.0, 0.0, -9.81); physics dt 0.01; decimation 2
+[STAGE_A2] joints ['shoulder_pan', 'shoulder_lift', 'elbow_flex', 'wrist_flex', 'wrist_roll', 'gripper']
+[STAGE_A2]   default_pos_rad        [-0.122107, -0.906685, 0.190088, 1.479793, -0.804401, 0.255516]
+[STAGE_A2]   stiffness_Nm_per_rad   [17.724522, 150.221237, 302.859833, 275.054901, 43.131329, 2.166736]
+[STAGE_A2]   damping_Nms_per_rad    [0.00709, 0.060088, 0.121144, 0.110022, 0.017253, 0.000867]
+[STAGE_A2]   effort_limit_Nm        [10.0, 10.0, 10.0, 10.0, 10.0, 10.0]
+[STAGE_A2]   vel_limit_rad_s        [9.999999, 9.999999, 9.999999, 9.999999, 9.999999, 9.999999]
+[STAGE_A2]   armature               [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+[STAGE_A2]   friction_coeff         [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+[STAGE_A2]   pos_limits_rad         [[-1.9199, 1.9199], [-1.7453, 1.7453], [-1.69, 1.69], [-1.6581, 1.6581], [-2.7438, 2.8412], [-0.1745, 1.7453]]
+[STAGE_A2] step 0: path dist mean 174.874 max 174.874 mm; ref dist mean 175.950 max 175.950 mm; height mean 61.735 max 61.735 mm; bevel mean +51.64 max |51.64| deg; edge yaw mean -77.91 max |77.91| deg; lean mean -1.30 max |1.30| deg
+[STAGE_A2] step 0: path dist mean 1.522 max 1.995 mm; ref dist mean 1.573 max 2.071 mm; height mean 0.596 max 0.970 mm; bevel mean +0.18 max |3.12| deg; edge yaw mean +0.85 max |2.88| deg; lean mean +0.37 max |3.58| deg
+[STAGE_A2] step 1: path dist mean 3.277 max 3.866 mm; ref dist mean 3.296 max 3.974 mm; height mean -0.669 max 1.261 mm; bevel mean +0.19 max |3.06| deg; edge yaw mean +0.62 max |2.89| deg; lean mean +0.37 max |3.61| deg
+[STAGE_A2] step 1: path dist mean 1.971 max 2.997 mm; ref dist mean 1.984 max 2.997 mm; height mean 0.227 max 0.980 mm; bevel mean +0.38 max |3.06| deg; edge yaw mean -0.19 max |2.69| deg; lean mean +0.66 max |3.96| deg
+[STAGE_A2] step 2: path dist mean 4.159 max 7.014 mm; ref dist mean 4.166 max 7.014 mm; height mean -1.336 max 3.077 mm; bevel mean +0.48 max |3.70| deg; edge yaw mean -0.22 max |2.69| deg; lean mean +0.69 max |4.01| deg
+[STAGE_A2] step 2: path dist mean 1.927 max 2.830 mm; ref dist mean 1.949 max 2.830 mm; height mean 0.216 max 0.996 mm; bevel mean +0.32 max |2.98| deg; edge yaw mean -0.03 max |4.75| deg; lean mean +0.31 max |3.60| deg

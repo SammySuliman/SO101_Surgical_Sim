@@ -100,7 +100,9 @@ def safe_action_cfg(cfg, cap: float):
             t0 = time.perf_counter()
             # joint change per physics substep (relative action): the processed-actions buffer, edited in place
             delta = self._processed_actions if hasattr(self, "_processed_actions") else self.processed_actions
-            steps = getattr(self._env.cfg, "decimation", 1)  # the change is applied every substep
+            # Isaac Lab's relative action re-applies the change every substep; the target-increment action
+            # (actions_two_stroke.py, realistic robot) applies it once per control step
+            steps = 1 if getattr(self, "increment_once_per_step", False) else getattr(self._env.cfg, "decimation", 1)
             q = _t(self._asset.data.joint_pos)[:, self._joint_ids].detach().cpu().numpy().astype(float)
             normal = st.normal[st.stroke, st.idx].detach().cpu().numpy().astype(float)
             depth_now = (-st.height).detach().cpu().numpy().astype(float)

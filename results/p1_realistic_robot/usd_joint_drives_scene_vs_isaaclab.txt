@@ -1,0 +1,278 @@
+﻿fetch so101_new_calib.usda
+fetch payloads/base.usda
+fetch payloads/robot.usda
+fetch payloads/materials.usda
+fetch payloads/instances.usda
+fetch payloads/geometries.usd
+fetch payloads/Sensor/sensors.usda
+fetch payloads/so101-camera_mount/SO-101_camera_mount.usda
+fetch payloads/so101-camera_mount/payloads/base.usda
+fetch payloads/so101-camera_mount/payloads/materials.usda
+fetch payloads/so101-camera_mount/payloads/instances.usda
+fetch payloads/so101-camera_mount/payloads/geometries.usd
+fetch payloads/Sensor/none.usda
+fetch payloads/Robot/robot.usda
+fetch payloads/Robot/none.usda
+fetch payloads/Physics/physx.usda
+fetch payloads/Physics/physics.usda
+fetch payloads/Physics/none.usda
+
+######## C:\so101\assets\so101_scene_robot\so101_new_calib.usd
+ default prim /so101_new_calib
+  variant set Physics: options ['None', 'PhysX'] selected 'PhysX'
+  variant set Sensor: options ['None', 'Sensors'] selected 'Sensors'
+  variant set Robot: options ['None', 'Robot'] selected 'Robot'
+  BODY /so101_new_calib/base mass=0.1469999998807907 {'physics:kinematicEnabled': False, 'physics:mass': 0.1469999998807907, 'physics:rigidBodyEnabled': True}
+  BODY /so101_new_calib/shoulder mass=0.10000599920749664 {'physics:kinematicEnabled': False, 'physics:mass': 0.10000599920749664, 'physics:rigidBodyEnabled': True}
+  JOINT /so101_new_calib/joints/shoulder_pan schemas=['PhysicsDriveAPI:angular']
+      drive:angular:physics:damping = 0.0001237405085703358
+      drive:angular:physics:maxForce = 10.0
+      drive:angular:physics:stiffness = 0.30935126543045044
+      drive:angular:physics:targetPosition = 0.0
+      drive:angular:physics:targetVelocity = 0.0
+      drive:angular:physics:type = force
+      physics:axis = Z
+      physics:lowerLimit = -109.99987030029297
+      physics:upperLimit = 109.99987030029297
+      physxJoint:maxJointVelocity = 572.957763671875
+  JOINT /so101_new_calib/joints/shoulder_lift schemas=['PhysicsDriveAPI:angular']
+      drive:angular:physics:damping = 0.0010487420950084925
+      drive:angular:physics:maxForce = 10.0
+      drive:angular:physics:stiffness = 2.6218552589416504
+      drive:angular:physics:targetPosition = 0.0
+      drive:angular:physics:targetVelocity = 0.0
+      drive:angular:physics:type = force
+      physics:axis = Z
+      physics:lowerLimit = -100.00003814697266
+      physics:upperLimit = 100.00003814697266
+      physxJoint:maxJointVelocity = 572.957763671875
+  JOINT /so101_new_calib/joints/elbow_flex schemas=['PhysicsDriveAPI:angular']
+      drive:angular:physics:damping = 0.0021143604535609484
+      drive:angular:physics:maxForce = 10.0
+      drive:angular:physics:stiffness = 5.285901069641113
+      drive:angular:physics:targetPosition = 0.0
+      drive:angular:physics:targetVelocity = 0.0
+      drive:angular:physics:type = force
+      physics:axis = Z
+      physics:lowerLimit = -96.82986450195312
+      physics:upperLimit = 96.82986450195312
+      physxJoint:maxJointVelocity = 572.957763671875
+  JOINT /so101_new_calib/joints/wrist_flex schemas=['PhysicsDriveAPI:angular']
+      drive:angular:physics:damping = 0.0019202452385798097
+      drive:angular:physics:maxForce = 10.0
+      drive:angular:physics:stiffness = 4.8006134033203125
+      drive:angular:physics:targetPosition = 0.0
+      drive:angular:physics:targetVelocity = 0.0
+      drive:angular:physics:type = force
+      physics:axis = Z
+      physics:lowerLimit = -94.99983215332031
+      physics:upperLimit = 94.99983215332031
+      physxJoint:maxJointVelocity = 572.957763671875
+  JOINT /so101_new_calib/joints/wrist_roll schemas=['PhysicsDriveAPI:angular']
+      drive:angular:physics:damping = 0.0003011134685948491
+      drive:angular:physics:maxForce = 10.0
+      drive:angular:physics:stiffness = 0.7527836561203003
+      drive:angular:physics:targetPosition = 0.0
+      drive:angular:physics:targetVelocity = 0.0
+      drive:angular:physics:type = force
+      physics:axis = Z
+      physics:lowerLimit = -157.2110137939453
+      physics:upperLimit = 162.78932189941406
+      physxJoint:maxJointVelocity = 572.957763671875
+  JOINT /so101_new_calib/joints/gripper schemas=['PhysicsDriveAPI:angular']
+      drive:angular:physics:damping = 1.5126670405152254e-05
+      drive:angular:physics:maxForce = 10.0
+      drive:angular:physics:stiffness = 0.03781667724251747
+      drive:angular:physics:targetPosition = 0.0
+      drive:angular:physics:targetVelocity = 0.0
+      drive:angular:physics:type = force
+      physics:axis = Z
+      physics:lowerLimit = -10.000003814697266
+      physics:upperLimit = 100.00003814697266
+      physxJoint:maxJointVelocity = 572.957763671875
+  BODY /so101_new_calib/upper_arm mass=0.10300000011920929 {'physics:kinematicEnabled': False, 'physics:mass': 0.10300000011920929, 'physics:rigidBodyEnabled': True}
+  BODY /so101_new_calib/lower_arm mass=0.10400000214576721 {'physics:kinematicEnabled': False, 'physics:mass': 0.10400000214576721, 'physics:rigidBodyEnabled': True}
+  BODY /so101_new_calib/wrist mass=0.07900000363588333 {'physics:kinematicEnabled': False, 'physics:mass': 0.07900000363588333, 'physics:rigidBodyEnabled': True}
+  BODY /so101_new_calib/gripper mass=0.08699999749660492 {'physics:kinematicEnabled': False, 'physics:mass': 0.08699999749660492, 'physics:rigidBodyEnabled': True}
+  BODY /so101_new_calib/moving_jaw_so101_v1 mass=0.012000000104308128 {'physics:kinematicEnabled': False, 'physics:mass': 0.012000000104308128, 'physics:rigidBodyEnabled': True}
+  ARTICULATION ROOT /so101_new_calib/root_joint ['PhysicsArticulationRootAPI'] {'physxArticulation:enabledSelfCollisions': True, 'physxArticulation:solverPositionIterationCount': 32, 'physxArticulation:solverVelocityIterationCount': 1}
+
+######## C:\so101\assets\so101_lab_sysid\so101_new_calib.usda
+ default prim /so101_new_calib
+  variant set Robot: options ['none', 'robot'] selected 'none'
+  variant set Sensor: options ['none', 'sensors'] selected ''
+  variant set Physics: options ['none', 'physics', 'physx'] selected 'physx'
+  -> selected {'Robot': 'robot', 'Sensor': 'sensors', 'Physics': 'physx'}
+  BODY /so101_new_calib/base mass=0.1469999998807907 {'physics:kinematicEnabled': False, 'physics:mass': 0.1469999998807907, 'physics:rigidBodyEnabled': True}
+  BODY /so101_new_calib/shoulder mass=0.10000599920749664 {'physics:kinematicEnabled': False, 'physics:mass': 0.10000599920749664, 'physics:rigidBodyEnabled': True}
+  JOINT /so101_new_calib/joints/shoulder_pan schemas=['PhysicsDriveAPI:angular']
+      drive:angular:physics:damping = 0.05819966271519661
+      drive:angular:physics:maxForce = 3.3499999046325684
+      drive:angular:physics:stiffness = 0.8450866341590881
+      drive:angular:physics:targetPosition = 0.0
+      drive:angular:physics:targetVelocity = 0.0
+      drive:angular:physics:type = force
+      newton:armature = 0.06762000173330307
+      newton:friction = 0.3474319875240326
+      physics:axis = Z
+      physics:lowerLimit = -109.99987030029297
+      physics:upperLimit = 109.99987030029297
+      physxJoint:maxJointVelocity = 1718.8734130859375
+  JOINT /so101_new_calib/joints/shoulder_lift schemas=['PhysicsDriveAPI:angular']
+      drive:angular:physics:damping = 0.04473567008972168
+      drive:angular:physics:maxForce = 3.3499999046325684
+      drive:angular:physics:stiffness = 0.8339642882347107
+      drive:angular:physics:targetPosition = 0.0
+      drive:angular:physics:targetVelocity = 0.0
+      drive:angular:physics:type = force
+      newton:armature = 0.02764499932527542
+      newton:friction = 0.3447929918766022
+      physics:axis = Z
+      physics:lowerLimit = -100.00003814697266
+      physics:upperLimit = 100.00003814697266
+      physxJoint:maxJointVelocity = 1718.8734130859375
+  JOINT /so101_new_calib/joints/elbow_flex schemas=['PhysicsDriveAPI:angular']
+      drive:angular:physics:damping = 0.0059908428229391575
+      drive:angular:physics:maxForce = 3.3499999046325684
+      drive:angular:physics:stiffness = 0.25683385133743286
+      drive:angular:physics:targetPosition = 0.0
+      drive:angular:physics:targetVelocity = 0.0
+      drive:angular:physics:type = force
+      newton:armature = 0.03771999850869179
+      newton:friction = 0.411190003156662
+      physics:axis = Z
+      physics:lowerLimit = -96.82986450195312
+      physics:upperLimit = 96.82986450195312
+      physxJoint:maxJointVelocity = 1718.8734130859375
+  JOINT /so101_new_calib/joints/wrist_flex schemas=['PhysicsDriveAPI:angular']
+      drive:angular:physics:damping = 0.07224342226982117
+      drive:angular:physics:maxForce = 3.3499999046325684
+      drive:angular:physics:stiffness = 0.7610886096954346
+      drive:angular:physics:targetPosition = 0.0
+      drive:angular:physics:targetVelocity = 0.0
+      drive:angular:physics:type = force
+      newton:armature = 0.050714001059532166
+      newton:friction = 0.24823300540447235
+      physics:axis = Z
+      physics:lowerLimit = -94.99983215332031
+      physics:upperLimit = 94.99983215332031
+      physxJoint:maxJointVelocity = 1718.8734130859375
+  JOINT /so101_new_calib/joints/wrist_roll schemas=['PhysicsDriveAPI:angular']
+      drive:angular:physics:damping = 0.05180821567773819
+      drive:angular:physics:maxForce = 3.3499999046325684
+      drive:angular:physics:stiffness = 0.9577305316925049
+      drive:angular:physics:targetPosition = 0.0
+      drive:angular:physics:targetVelocity = 0.0
+      drive:angular:physics:type = force
+      newton:armature = 0.05489800125360489
+      newton:friction = 0.22176100313663483
+      physics:axis = Z
+      physics:lowerLimit = -157.2110137939453
+      physics:upperLimit = 162.78932189941406
+      physxJoint:maxJointVelocity = 1718.8734130859375
+  JOINT /so101_new_calib/joints/gripper schemas=['PhysicsDriveAPI:angular']
+      drive:angular:physics:damping = 0.04919612035155296
+      drive:angular:physics:maxForce = 3.3499999046325684
+      drive:angular:physics:stiffness = 1.191201090812683
+      drive:angular:physics:targetPosition = 0.0
+      drive:angular:physics:targetVelocity = 0.0
+      drive:angular:physics:type = force
+      newton:armature = 0.07762499898672104
+      newton:friction = 0.08345799893140793
+      physics:axis = Z
+      physics:lowerLimit = -10.000003814697266
+      physics:upperLimit = 100.00003814697266
+      physxJoint:maxJointVelocity = 1718.8734130859375
+  BODY /so101_new_calib/upper_arm mass=0.10300000011920929 {'physics:kinematicEnabled': False, 'physics:mass': 0.10300000011920929, 'physics:rigidBodyEnabled': True}
+  BODY /so101_new_calib/lower_arm mass=0.10400000214576721 {'physics:kinematicEnabled': False, 'physics:mass': 0.10400000214576721, 'physics:rigidBodyEnabled': True}
+  BODY /so101_new_calib/wrist mass=0.07900000363588333 {'physics:kinematicEnabled': False, 'physics:mass': 0.07900000363588333, 'physics:rigidBodyEnabled': True}
+  BODY /so101_new_calib/gripper mass=0.08699999749660492 {'physics:kinematicEnabled': False, 'physics:mass': 0.08699999749660492, 'physics:rigidBodyEnabled': True}
+  BODY /so101_new_calib/moving_jaw_so101_v1 mass=0.012000000104308128 {'physics:kinematicEnabled': False, 'physics:mass': 0.012000000104308128, 'physics:rigidBodyEnabled': True}
+  ARTICULATION ROOT /so101_new_calib/root_joint ['PhysicsArticulationRootAPI'] {'physxArticulation:enabledSelfCollisions': True, 'physxArticulation:solverPositionIterationCount': 32, 'physxArticulation:solverVelocityIterationCount': 1}
+
+######## C:\so101\assets\so101_lab_sysid\so101_new_calib.usda
+ default prim /so101_new_calib
+  variant set Robot: options ['none', 'robot'] selected 'none'
+  variant set Sensor: options ['none', 'sensors'] selected ''
+  variant set Physics: options ['none', 'physics', 'physx'] selected 'physx'
+  -> selected {'Robot': 'robot', 'Sensor': 'sensors', 'Physics': 'physics'}
+  BODY /so101_new_calib/base mass=0.1469999998807907 {'physics:kinematicEnabled': False, 'physics:mass': 0.1469999998807907, 'physics:rigidBodyEnabled': True}
+  BODY /so101_new_calib/shoulder mass=0.10000599920749664 {'physics:kinematicEnabled': False, 'physics:mass': 0.10000599920749664, 'physics:rigidBodyEnabled': True}
+  JOINT /so101_new_calib/joints/shoulder_pan schemas=['PhysicsDriveAPI:angular']
+      drive:angular:physics:damping = 0.05819966271519661
+      drive:angular:physics:maxForce = 3.3499999046325684
+      drive:angular:physics:stiffness = 0.8450866341590881
+      drive:angular:physics:targetPosition = 0.0
+      drive:angular:physics:targetVelocity = 0.0
+      drive:angular:physics:type = force
+      newton:armature = 0.06762000173330307
+      newton:friction = 0.3474319875240326
+      physics:axis = Z
+      physics:lowerLimit = -109.99987030029297
+      physics:upperLimit = 109.99987030029297
+  JOINT /so101_new_calib/joints/shoulder_lift schemas=['PhysicsDriveAPI:angular']
+      drive:angular:physics:damping = 0.04473567008972168
+      drive:angular:physics:maxForce = 3.3499999046325684
+      drive:angular:physics:stiffness = 0.8339642882347107
+      drive:angular:physics:targetPosition = 0.0
+      drive:angular:physics:targetVelocity = 0.0
+      drive:angular:physics:type = force
+      newton:armature = 0.02764499932527542
+      newton:friction = 0.3447929918766022
+      physics:axis = Z
+      physics:lowerLimit = -100.00003814697266
+      physics:upperLimit = 100.00003814697266
+  JOINT /so101_new_calib/joints/elbow_flex schemas=['PhysicsDriveAPI:angular']
+      drive:angular:physics:damping = 0.0059908428229391575
+      drive:angular:physics:maxForce = 3.3499999046325684
+      drive:angular:physics:stiffness = 0.25683385133743286
+      drive:angular:physics:targetPosition = 0.0
+      drive:angular:physics:targetVelocity = 0.0
+      drive:angular:physics:type = force
+      newton:armature = 0.03771999850869179
+      newton:friction = 0.411190003156662
+      physics:axis = Z
+      physics:lowerLimit = -96.82986450195312
+      physics:upperLimit = 96.82986450195312
+  JOINT /so101_new_calib/joints/wrist_flex schemas=['PhysicsDriveAPI:angular']
+      drive:angular:physics:damping = 0.07224342226982117
+      drive:angular:physics:maxForce = 3.3499999046325684
+      drive:angular:physics:stiffness = 0.7610886096954346
+      drive:angular:physics:targetPosition = 0.0
+      drive:angular:physics:targetVelocity = 0.0
+      drive:angular:physics:type = force
+      newton:armature = 0.050714001059532166
+      newton:friction = 0.24823300540447235
+      physics:axis = Z
+      physics:lowerLimit = -94.99983215332031
+      physics:upperLimit = 94.99983215332031
+  JOINT /so101_new_calib/joints/wrist_roll schemas=['PhysicsDriveAPI:angular']
+      drive:angular:physics:damping = 0.05180821567773819
+      drive:angular:physics:maxForce = 3.3499999046325684
+      drive:angular:physics:stiffness = 0.9577305316925049
+      drive:angular:physics:targetPosition = 0.0
+      drive:angular:physics:targetVelocity = 0.0
+      drive:angular:physics:type = force
+      newton:armature = 0.05489800125360489
+      newton:friction = 0.22176100313663483
+      physics:axis = Z
+      physics:lowerLimit = -157.2110137939453
+      physics:upperLimit = 162.78932189941406
+  JOINT /so101_new_calib/joints/gripper schemas=['PhysicsDriveAPI:angular']
+      drive:angular:physics:damping = 0.04919612035155296
+      drive:angular:physics:maxForce = 3.3499999046325684
+      drive:angular:physics:stiffness = 1.191201090812683
+      drive:angular:physics:targetPosition = 0.0
+      drive:angular:physics:targetVelocity = 0.0
+      drive:angular:physics:type = force
+      newton:armature = 0.07762499898672104
+      newton:friction = 0.08345799893140793
+      physics:axis = Z
+      physics:lowerLimit = -10.000003814697266
+      physics:upperLimit = 100.00003814697266
+  BODY /so101_new_calib/upper_arm mass=0.10300000011920929 {'physics:kinematicEnabled': False, 'physics:mass': 0.10300000011920929, 'physics:rigidBodyEnabled': True}
+  BODY /so101_new_calib/lower_arm mass=0.10400000214576721 {'physics:kinematicEnabled': False, 'physics:mass': 0.10400000214576721, 'physics:rigidBodyEnabled': True}
+  BODY /so101_new_calib/wrist mass=0.07900000363588333 {'physics:kinematicEnabled': False, 'physics:mass': 0.07900000363588333, 'physics:rigidBodyEnabled': True}
+  BODY /so101_new_calib/gripper mass=0.08699999749660492 {'physics:kinematicEnabled': False, 'physics:mass': 0.08699999749660492, 'physics:rigidBodyEnabled': True}
+  BODY /so101_new_calib/moving_jaw_so101_v1 mass=0.012000000104308128 {'physics:kinematicEnabled': False, 'physics:mass': 0.012000000104308128, 'physics:rigidBodyEnabled': True}
+  ARTICULATION ROOT /so101_new_calib/root_joint ['PhysicsArticulationRootAPI'] {}

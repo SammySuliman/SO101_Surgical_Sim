@@ -30,8 +30,8 @@ from isaaclab_tasks.utils import PresetCfg
 from . import mdp_two_stroke as mdp
 from . import safety_two_stroke as safety
 from . import visuals_two_stroke as visuals
-
-from isaaclab_assets.robots.so101 import SO101_HIGH_PD_CFG  # isort: skip
+from .actions_two_stroke import arm_action_cfg
+from .robot_cfg import robot_name, selected_robot_cfg
 
 ARM = ["shoulder_pan", "shoulder_lift", "elbow_flex", "wrist_flex", "wrist_roll"]
 
@@ -45,11 +45,9 @@ EDGE_TERMINATE_DEG = 45.0
 
 @configclass
 class TwoStrokeSceneCfg(InteractiveSceneCfg):
-    robot: ArticulationCfg = replace(
-        SO101_HIGH_PD_CFG,
-        prim_path="{ENV_REGEX_NS}/Robot",
-        spawn=replace(SO101_HIGH_PD_CFG.spawn, variants={"Robot": "robot", "Sensor": "sensors", "Physics": "physx"}),
-    )
+    # P1: the Isaac Sim scene's SO-101 (authored drives, gravity on) by default; STAGE_A2_ROBOT=idealized
+    # gives the gravity-off stiff-PD robot PPO v3 was first trained on (see robot_cfg.py)
+    robot: ArticulationCfg = replace(selected_robot_cfg(), prim_path="{ENV_REGEX_NS}/Robot")
     light = AssetBaseCfg(prim_path="/World/light", spawn=sim_utils.DomeLightCfg(intensity=2000.0))
     hand: AssetBaseCfg | None = None  # visual hand, added in play mode (see play_mode)
 
@@ -61,8 +59,11 @@ class ActionsCfg:
     # 0.03 covered none of those peaks: the policy had to run ahead to pre-rotate the wrist, and once
     # running ahead was limited to 3 mm it sank into the skin at ~85% of the held-out shape's stroke 1
     # (peak 2.9 deg/step). 0.01 was too small even on average.
-    arm = base_mdp.RelativeJointPositionActionCfg(asset_name="robot", joint_names=ARM, scale=0.06,
-                                                  preserve_order=True)
+    # Realistic robot: the action is accumulated on the previous joint target instead of the measured joint
+    # position, with the scale (0.0058 rad/step) matched to the joint change this action produced on the
+    # idealized robot (STAGE_A2_ACTION, actions_two_stroke.py); the idealized robot keeps the v3 action.
+    arm = arm_action_cfg(base_mdp.RelativeJointPositionActionCfg(asset_name="robot", joint_names=ARM, scale=0.06,
+                                                                 preserve_order=True), robot_name())
 
 
 @configclass
@@ -83,8 +84,10 @@ class ObservationsCfg:
 
 @configclass
 class EventCfg:
+    # realistic robot: start at rest under gravity (joint targets offset by tau_g / k, see mdp_two_stroke.py)
     reset_at_stroke_start = EventTerm(func=mdp.reset_at_stroke_start, mode="reset",
-                                      params={"start_fraction_max": 0.0, "start_noise": True})
+                                      params={"start_fraction_max": 0.0, "start_noise": True,
+                                              "hold_gravity": robot_name() == "realistic"})
     draw: EventTerm | None = None  # play mode only: stand-in scalpel, path and reference (visuals_two_stroke.py)
 
 
