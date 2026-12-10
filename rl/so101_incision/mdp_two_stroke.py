@@ -418,9 +418,13 @@ def lower_target(env, env_ids, start_mm: float = 2.0, end_mm: float = 0.0, start
     """Stage B curriculum: lower the target from ``start_mm`` to ``end_mm`` above the skin (negative = into
     the skin), linearly in env steps (common_step_counter: 24 per PPO iteration), then hold it. Also sets the
     depth band [band_low_mm, band_high_mm] into the skin used by band_reward, the stats, the CSV and the
-    safety filter (band_high_mm is the cap). Logged as Curriculum/lower_target/*."""
+    safety filter (band_high_mm is the cap). Logged as Curriculum/lower_target/*.
+
+    STAGE_CURRICULUM_OFFSET (env steps, default 0) continues the schedule when a stage is restarted from its
+    own checkpoint (a fresh process restarts common_step_counter at 0): set it to the steps already done."""
     st = _st(env)
-    frac = min(max((env.common_step_counter - start_step) / max(1, end_step - start_step), 0.0), 1.0)
+    steps = env.common_step_counter + int(os.environ.get("STAGE_CURRICULUM_OFFSET", "0"))
+    frac = min(max((steps - start_step) / max(1, end_step - start_step), 0.0), 1.0)
     set_lift(st, (start_mm + frac * (end_mm - start_mm)) / 1000)
     st.band_low, st.band_high = band_low_mm / 1000, band_high_mm / 1000
     return {"target_height_mm": 1000 * st.lift}

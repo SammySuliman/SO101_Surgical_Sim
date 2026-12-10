@@ -1,2 +1,4 @@
 stage,task,iterations,started_from,final_checkpoint,wall_s,exit_code
 A,IsaacContrib-Incision-StageA-TwoStroke-SO101,3506,,C:\so101\IsaacLab\logs\rsl_rl\so101_incision_v3_realistic\2026-12-10_00-13-08_A\model_3500.pt,"6,111",stopped (planned 8000; stopped by hand to fit the presentation deadline)
+B,IsaacContrib-Incision-StageB-SO101,8000,C:\so101\IsaacLab\logs\rsl_rl\so101_incision_v3_realistic\2026-12-10_00-13-08_A\model_3500.pt,C:\so101\IsaacLab\logs\rsl_rl\so101_incision_v3_realistic\2026-12-10_02-05-09_B\model_4100.pt,496,stopped at 4100 (planned 8000) to continue in short segments (rl/train_segments.ps1)
+B,IsaacContrib-Incision-StageB-SO101,500,C:\so101\IsaacLab\logs\rsl_rl\so101_incision_v3_realistic\2026-12-10_02-05-09_B\model_4100.pt,C:\so101\IsaacLab\logs\rsl_rl\so101_incision_v3_realistic\2026-12-10_02-13-43_B\model_4599.pt,533,0
