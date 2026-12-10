@@ -73,7 +73,9 @@ while ($true) {
     if ($StageStart -lt 0) { throw "cannot tell where stage $Stage started: pass -StageStart" }
     if ($Until -le 0) { $Until = $StageStart + $Iterations }
     $it = Get-Iter $from
-    if ($it -ge $Until) { break }
+    # a process asked for n iterations trains start..start+n-1 and saves model_<start+n-1>, so the counter
+    # advances by n - 1 per segment and can end one short of $Until
+    if ($Until - $it -le 1) { break }
     if (Test-Path $stopFile) { "[$((Get-Date).ToString('s'))] stop file $stopFile found at $it"; break }
     if ($Deadline -and ((Get-Date) + $lastDur) -gt [datetime]$Deadline) {
         "[$((Get-Date).ToString('s'))] deadline ${Deadline}: stopping at $it (a segment takes ~$([int]$lastDur.TotalMinutes) min)"; break
