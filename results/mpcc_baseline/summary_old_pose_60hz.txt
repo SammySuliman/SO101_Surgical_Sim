@@ -1,0 +1,8 @@
+status: completed one lap
+physics dt: 0.016667 s
+wall time: 22.0 s
+logged steps: 1801 (sim time 30.00 s after the 9 s warm-up)
+final progress s: 1.00000
+tip contour error mm: RMS 0.0053, mean 0.0047, max 0.0275
+tip signed distance mm: min -0.0139 (deepest), max +0.0154; peak depth 0.0139 mm (cap 0.0944)
+solver ms over 300 solves: mean 17.6, median 15.0, p95 26.4, max 60.8

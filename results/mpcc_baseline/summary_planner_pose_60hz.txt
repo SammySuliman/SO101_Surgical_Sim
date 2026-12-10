@@ -1,0 +1,8 @@
+status: error: Measured depth check rejected progress s=0.08889 (tip signed distance -0.0742 mm).
+physics dt: 0.016667 s
+wall time: 74.3 s
+logged steps: 161 (sim time 2.67 s after the 9 s warm-up)
+final progress s: 0.08889
+tip contour error mm: RMS 0.4172, mean 0.3227, max 1.1964
+tip signed distance mm: min -0.0742 (deepest), max +0.0672; peak depth 0.0742 mm (cap 0.0944)
+solver ms over 27 solves: mean 18.3, median 15.3, p95 29.4, max 45.2
