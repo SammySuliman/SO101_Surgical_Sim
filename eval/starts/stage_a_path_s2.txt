@@ -1,0 +1,3 @@
+stage_a_path: 256 starts per stroke, seed 2026
+stroke 1: tip offset 0.97 mm mean, 1.47 mm max (normal +0.00..+0.99 mm); |bevel| max 2.97 deg, |edge yaw| max 3.00 deg
+stroke 2: tip offset 0.96 mm mean, 1.59 mm max (normal +0.00..+1.00 mm); |bevel| max 2.99 deg, |edge yaw| max 2.97 deg

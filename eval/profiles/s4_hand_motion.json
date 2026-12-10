@@ -1,0 +1,9 @@
+{
+  "name": "s4_shift_2mm_rot_2deg",
+  "description": "E6: a small involuntary hand movement mid-stroke. From 5.0 s after the stroke starts (about a third of the 15.3 s stroke), the HandFrame translates by (1.5, -1.5, 0.5) mm (|t| = 2.18 mm, world frame) and rotates 2 deg about the world z axis through its origin, along a minimum-jerk profile over 1.0 s, then holds the new pose. Identical for both controllers.",
+  "translation_m": [0.0015, -0.0015, 0.0005],
+  "rotation_axis": [0.0, 0.0, 1.0],
+  "rotation_deg": 2.0,
+  "onset_s": 5.0,
+  "duration_s": 1.0
+}
