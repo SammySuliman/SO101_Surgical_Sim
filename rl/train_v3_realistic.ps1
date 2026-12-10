@@ -85,7 +85,7 @@ try {
 } finally { Pop-Location; $ErrorActionPreference = "Stop" }
 $t1 = Get-Date
 $final = Get-LastCheckpoint $Stage
-$row = "{0},{1},{2},{3},{4},{5:N0},{6}" -f $Stage, $tasks[$Stage], $args_[8], $start, $final, ($t1 - $t0).TotalSeconds, $code
+$row = "{0},{1},{2},{3},{4},{5:F0},{6}" -f $Stage, $tasks[$Stage], $args_[8], $start, $final, ($t1 - $t0).TotalSeconds, $code
 $csv = Join-Path $out "chain.csv"
 if (-not (Test-Path $csv)) { "stage,task,iterations,started_from,final_checkpoint,wall_s,exit_code" | Set-Content $csv }
 $row | Add-Content $csv

@@ -1,0 +1,5 @@
+depth,contour,episodes,distinct,completed_pct,success_pct,rms_mm,max_track_mm,band_pct,within_cap_pct,max_mm,worst_bevel_deg,checkpoint
+A,training,48,3,100,0,0.4845,2.747,95.56,99.66,0.1078,7.74,model_13198.pt
+A,training + F,48,3,100,100,0.4831,2.747,95.62,100,0.0736,7.74,model_13198.pt
+A,unseen,64,3,100,48.44,0.3907,2.072,95.36,97.94,0.1176,8.21,model_13198.pt
+A,unseen + F,64,13,100,0,0.8771,6.362,74.38,93.84,1.53,15.49,model_13198.pt

@@ -1,0 +1,5 @@
+[runner] physics scene: Isaac Lab PhysxCfg defaults (TGS, external forces every iteration)
+[runner] physics dt 0.01 s; dofs ['shoulder_pan', 'shoulder_lift', 'elbow_flex', 'wrist_flex', 'wrist_roll', 'gripper']; stiffness [ 17.725 150.221 302.86  275.055  43.131   2.167]; damping [0.00709 0.06009 0.12114 0.11002 0.01725 0.00087]
+[runner] stage_a_path/1 start exact: stroke_done at 15.12 s, progress 1.000, RMS err 0.500 mm, max depth 0.0955 mm, in band 90.1 %, max bevel 8.03 deg, wall 3.1 s
+[runner] stage_a_path/2 start exact: stroke_done at 15.12 s, progress 1.000, RMS err 0.521 mm, max depth 0.0733 mm, in band 97.5 %, max bevel 8.49 deg, wall 3.0 s
+[runner] done in 6.7 s -> C:\Users\saaki\Desktop\School\NYU\Courses\Reinforcement Learning and Optimal Control for Autonomous Systems\Project\SO101_Surgical_Sim\results\eval\main_ppo_A\S4_ppo_safe_A.csv

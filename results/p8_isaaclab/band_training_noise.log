@@ -1,0 +1,161 @@
+[INFO]: Parsing configuration from: isaaclab_tasks.contrib.so101_incision.stage_a_two_stroke_env_cfg:SO101IncisionStageBBandEnvCfg
+[INFO]: Parsing configuration from: isaaclab_tasks.contrib.so101_incision.agents.rsl_rl_ppo_cfg:StageBBandPPORunnerCfg
+[INFO]: Base environment:
+	Environment device    : cuda:0
+	Environment seed      : 42
+	Physics step-size     : 0.01
+	Rendering step-size   : 0.02
+	Environment step-size : 0.02
+[INFO]: libcarb.so unavailable — Fabric notice suspension disabled (Linux x86_64 only)
+[INFO]: Registered backend 'physx' for factory Articulation.
+[INFO]: Loading local copy of remote asset 'https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.2/Isaac/Robots/RobotStudio/so101_new_calib/so101_new_calib.usd' from 'C:\Users\saaki\AppData\Local\Temp\https\omniverse-content-production.s3-us-west-2.amazonaws.com\Assets\Isaac\6.2\Isaac\Robots\RobotStudio\so101_new_calib\so101_new_calib.usd'.
+[INFO]: Loading local copy of remote asset 'https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.2/Isaac/Robots/RobotStudio/so101_new_calib/configuration/so101_new_calib_robot.usd' from 'C:\Users\saaki\AppData\Local\Temp\https\omniverse-content-production.s3-us-west-2.amazonaws.com\Assets\Isaac\6.2\Isaac\Robots\RobotStudio\so101_new_calib\configuration\so101_new_calib_robot.usd'.
+[INFO]: Loading local copy of remote asset 'https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.2/Isaac/Robots/RobotStudio/so101_new_calib/configuration/so101_new_calib_sensor.usd' from 'C:\Users\saaki\AppData\Local\Temp\https\omniverse-content-production.s3-us-west-2.amazonaws.com\Assets\Isaac\6.2\Isaac\Robots\RobotStudio\so101_new_calib\configuration\so101_new_calib_sensor.usd'.
+[INFO]: Loading local copy of remote asset 'https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.2/Isaac/Robots/RobotStudio/so101_new_calib/configuration/so101_new_calib_physics.usd' from 'C:\Users\saaki\AppData\Local\Temp\https\omniverse-content-production.s3-us-west-2.amazonaws.com\Assets\Isaac\6.2\Isaac\Robots\RobotStudio\so101_new_calib\configuration\so101_new_calib_physics.usd'.
+[INFO]: Loading local copy of remote asset 'https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.2/Isaac/Robots/RobotStudio/so101_new_calib/configuration/so101_new_calib_base.usd' from 'C:\Users\saaki\AppData\Local\Temp\https\omniverse-content-production.s3-us-west-2.amazonaws.com\Assets\Isaac\6.2\Isaac\Robots\RobotStudio\so101_new_calib\configuration\so101_new_calib_base.usd'.
+[INFO]: Physics scene prim path: /physicsScene
+[INFO]: Time taken for scene creation Last: 2.447877 s, Mean: 2.447877 s, Std: 0.000000 s, N: 1
+[INFO]: Scene manager:  <class InteractiveScene>
+	Number of environments: 16
+	Environment spacing   : 1.0
+	Source prim name      : /World/envs/env_0
+	Global prim paths     : []
+	Replicate physics     : True
+[INFO]: Simulation parameters for joints in /World/envs/env_[^/]+/Robot:
++--------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+|                                               Simulation Joint Information (Prim path: /World/envs/env_[^/]+/Robot)                                                |
++-------+---------------+-----------+---------+----------+-----------------+------------------+------------------+-----------------+-----------------+---------------+
+| Index | Name          | Stiffness | Damping | Armature | Static Friction | Dynamic Friction | Viscous Friction | Position Limits | Velocity Limits | Effort Limits |
++-------+---------------+-----------+---------+----------+-----------------+------------------+------------------+-----------------+-----------------+---------------+
+|   0   | shoulder_pan  |   17.725  |  0.007  |  0.000   |      0.000      |      0.000       |      0.000       | [-1.920, 1.920] |      10.000     |     10.000    |
+|   1   | shoulder_lift |  150.221  |  0.060  |  0.000   |      0.000      |      0.000       |      0.000       | [-1.745, 1.745] |      10.000     |     10.000    |
+|   2   | elbow_flex    |  302.860  |  0.121  |  0.000   |      0.000      |      0.000       |      0.000       | [-1.690, 1.690] |      10.000     |     10.000    |
+|   3   | wrist_flex    |  275.055  |  0.110  |  0.000   |      0.000      |      0.000       |      0.000       | [-1.658, 1.658] |      10.000     |     10.000    |
+|   4   | wrist_roll    |   43.131  |  0.017  |  0.000   |      0.000      |      0.000       |      0.000       | [-2.744, 2.841] |      10.000     |     10.000    |
+|   5   | gripper       |   2.167   |  0.001  |  0.000   |      0.000      |      0.000       |      0.000       | [-0.175, 1.745] |      10.000     |     10.000    |
++-------+---------------+-----------+---------+----------+-----------------+------------------+------------------+-----------------+-----------------+---------------+
+[INFO]: Time taken for simulation start Last: 0.391335 s, Mean: 0.391335 s, Std: 0.000000 s, N: 1
+[INFO] Command Manager:  <CommandManager> contains 0 active terms.
++----------------------+
+| Active Command Terms |
++-------+------+-------+
+| Index | Name |  Type |
++-------+------+-------+
++-------+------+-------+
+
+[INFO] Event Manager:  <EventManager> contains 1 active terms.
++-------------------------------------+
+| Active Event Terms in Mode: 'reset' |
++--------+----------------------------+
+| Index  | Name                       |
++--------+----------------------------+
+|   0    | reset_at_stroke_start      |
++--------+----------------------------+
+
+[INFO] Recorder Manager:  <RecorderManager> contains 0 active terms.
++-----------------------+
+| Active Recorder Terms |
++------------+----------+
+|   Index    | Name     |
++------------+----------+
++------------+----------+
+
+[INFO]: Resolved joint names for the action term TargetIncrementJointPositionAction: ['shoulder_pan', 'shoulder_lift', 'elbow_flex', 'wrist_flex', 'wrist_roll'] [tensor([0, 1, 2, 3, 4], device='cuda:0', dtype=torch.int32)]
+[INFO] Action Manager:  <ActionManager> contains 1 active terms.
++--------------------------------+
+| Active Action Terms (shape: 5) |
++--------+-------+---------------+
+| Index  | Name  |     Dimension |
++--------+-------+---------------+
+|   0    | arm   |             5 |
++--------+-------+---------------+
+
+[INFO] Observation Manager: <ObservationManager> contains 1 groups.
++------------------------------------------------------------+
+| Active Observation Terms in Group: 'policy' (shape: (53,)) |
++---------------+--------------------------+-----------------+
+|     Index     | Name                     |      Shape      |
++---------------+--------------------------+-----------------+
+|       0       | joint_pos                |       (6,)      |
+|       1       | joint_vel                |       (6,)      |
+|       2       | path                     |      (36,)      |
+|       3       | actions                  |       (5,)      |
++---------------+--------------------------+-----------------+
+
+[INFO] Termination Manager:  <TerminationManager> contains 2 active terms.
++--------------------------------+
+|    Active Termination Terms    |
++-------+-------------+----------+
+| Index | Name        | Time Out |
++-------+-------------+----------+
+|   0   | time_out    |   True   |
+|   1   | stroke_done |  False   |
++-------+-------------+----------+
+
+[INFO] Reward Manager:  <RewardManager> contains 10 active terms.
++--------------------------------+
+|      Active Reward Terms       |
++-------+---------------+--------+
+| Index | Name          | Weight |
++-------+---------------+--------+
+|   0   | progress      |    3.0 |
+|   1   | tracking      |    1.0 |
+|   2   | bevel         |   -1.5 |
+|   3   | edge          |   -0.5 |
+|   4   | action_rate   |  -0.01 |
+|   5   | joint_vel     | -0.001 |
+|   6   | success       | 1000.0 |
+|   7   | depth         |   -5.0 |
+|   8   | tracking_fine |    1.0 |
+|   9   | band          |    1.0 |
++-------+---------------+--------+
+
+[INFO] Curriculum Manager:  <CurriculumManager> contains 2 active terms.
++-------------------------+
+| Active Curriculum Terms |
++-------+-----------------+
+| Index | Name            |
++-------+-----------------+
+|   0   | episode_stats   |
+|   1   | lower_target    |
++-------+-----------------+
+
+[INFO]: Completed setting up the environment...
+[CSV] writing C:\Users\saaki\Desktop\School\NYU\Courses\Reinforcement Learning and Optimal Control for Autonomous Systems\Project\SO101_Surgical_Sim\results\p8_isaaclab\band_training_noise.csv and C:\Users\saaki\Desktop\School\NYU\Courses\Reinforcement Learning and Optimal Control for Autonomous Systems\Project\SO101_Surgical_Sim\results\p8_isaaclab\band_training_noise_episodes.csv
+--------------------------------------------------------------------------------
+Resolved observation sets: 
+	 actor :  ['policy']
+	 critic :  ['policy']
+--------------------------------------------------------------------------------
+Actor Model: MLPModel(
+  (obs_normalizer): EmpiricalNormalization()
+  (distribution): GaussianDistribution()
+  (mlp): MLP(
+    (0): Linear(in_features=53, out_features=256, bias=True)
+    (1): ELU(alpha=1.0)
+    (2): Linear(in_features=256, out_features=128, bias=True)
+    (3): ELU(alpha=1.0)
+    (4): Linear(in_features=128, out_features=64, bias=True)
+    (5): ELU(alpha=1.0)
+    (6): Linear(in_features=64, out_features=5, bias=True)
+  )
+)
+Critic Model: MLPModel(
+  (obs_normalizer): EmpiricalNormalization()
+  (mlp): MLP(
+    (0): Linear(in_features=53, out_features=256, bias=True)
+    (1): ELU(alpha=1.0)
+    (2): Linear(in_features=256, out_features=128, bias=True)
+    (3): ELU(alpha=1.0)
+    (4): Linear(in_features=128, out_features=64, bias=True)
+    (5): ELU(alpha=1.0)
+    (6): Linear(in_features=64, out_features=1, bias=True)
+  )
+)
+[eval] task IsaacContrib-Incision-StageB-Band-SO101; checkpoint C:\Users\saaki\Desktop\School\NYU\Courses\Reinforcement Learning and Optimal Control for Autonomous Systems\Project\SO101_Surgical_Sim\rl\checkpoints\v3_realistic\band\model_13198.pt; exported to C:\Users\saaki\Desktop\School\NYU\Courses\Reinforcement Learning and Optimal Control for Autonomous Systems\Project\SO101_Surgical_Sim\rl\checkpoints\v3_realistic\band\exported; robot realistic; action TargetIncrementJointPositionAction
+[eval] 3000 steps x 16 envs in 68.4 s -> C:\Users\saaki\Desktop\School\NYU\Courses\Reinforcement Learning and Optimal Control for Autonomous Systems\Project\SO101_Surgical_Sim\results\p8_isaaclab\band_training_noise.csv
+[INFO]: SimulationContext cleared
+Loading user config located at: 'c:/so101/isaaclab/.venv/lib/site-packages/isaacsim/kit/data/Kit/IsaacLab/3.0/user.config.json'
+2026-12-10T10:24:16Z [0ms] [Warning] [omni.usd_config.extension] Enable omni.materialx.libs extension to use MaterialX
+2026-12-10T10:24:23Z [7,179ms] [Warning] [isaaclab.utils.assets] Serving remote assets from the local cache under 'C:\Users\saaki\AppData\Local\Temp'. Each copy is checked against the server before use; delete the directory to force a full re-download.
+2026-12-10T10:24:23Z [7,567ms] [Warning] [usdrt.population.plugin] Last global time was not created. Did you call setEnableUsdNoticeHandling?
