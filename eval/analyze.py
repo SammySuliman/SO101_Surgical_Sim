@@ -17,6 +17,11 @@ Success definitions (docs/EVALUATION.md):
 * strict: completed, the tip within 3 mm of the path at every step (continuous contour error), and the
   exact-SDF tip depth never past the cap (only steps within 3 mm of the path count for depth, as in PPO's stats);
 * blade-compliant: strict, and |bevel| <= 10 deg, |edge yaw| <= 10 deg, |lean| <= 30 deg at every step.
+Secondary, labelled as such wherever reported (never in place of the definitions above):
+* strict after 0.5 s: as strict, but the depth cap is checked only from t = 0.5 s on, i.e. after the initial
+  approach from a perturbed start (S2); it separates start-up overshoot from depth errors during the cut;
+* tip jitter: RMS distance of the tip (HandFrame) from its own 5-sample (100 ms) centred moving average,
+  a measure of high-frequency oscillation that the RMS contour error mixes with slow drift.
 """
 
 from __future__ import annotations
@@ -40,6 +45,8 @@ from common import DEPTH_SPECS, load_strokes, quat_wxyz_to_matrix  # noqa: E402
 RESULTS = REPO / "results" / "eval"
 SUMMARY = RESULTS / "summary"
 NEAR_M = 0.003
+TRANSIENT_S = 0.5
+ABL_S2_STARTS = 16  # S2 starts per stroke in the ablation runs (eval/run_matrix.py)
 LIMITS = {"bevel": 10.0, "edge_yaw": 10.0, "lean": 30.0}
 _FIELD = None
 _GEOM = None
@@ -128,6 +135,11 @@ def episode_metrics(step_csv: Path) -> pd.DataFrame:
         near = g.contour_mm <= 1000 * NEAR_M
         depth_near = g.sdf_depth_mm[near]
         body_near = g.body_depth_mm[near]
+        depth_late = g.sdf_depth_mm[near & (g.time_s >= TRANSIENT_S)]
+        tip = g[["tip_hx", "tip_hy", "tip_hz"]].to_numpy()
+        smooth = pd.DataFrame(tip).rolling(5, center=True).mean().to_numpy()
+        dev = np.linalg.norm(tip - smooth, axis=1)
+        dev = dev[np.isfinite(dev)]
         row = e.to_dict()
         if "mpcc-track" in step_csv.stem:  # runs made before the runner labelled this variant itself
             row["controller"] = "mpcc_track"
@@ -137,6 +149,8 @@ def episode_metrics(step_csv: Path) -> pd.DataFrame:
             max_lag_mm_abs=float(g.lag_mm.abs().max()),
             max_sdf_depth_mm=float(depth_near.max()) if len(depth_near) else float("nan"),
             max_body_depth_mm=float(body_near.max()) if len(body_near) else float("nan"),
+            max_sdf_depth_late_mm=float(depth_late.max()) if len(depth_late) else float("nan"),
+            jitter_mm=float(1000 * np.sqrt((dev ** 2).mean())) if len(dev) else float("nan"),
             pct_in_band_sdf=float(100 * ((depth_near >= low) & (depth_near <= cap)).sum() / max(1, len(g))),
             pct_over_cap_sdf=float(100 * (depth_near > cap).sum() / max(1, len(g))),
             max_bevel=float(g.bevel_deg.abs().max()), max_yaw=float(g.edge_yaw_deg.abs().max()),
@@ -144,6 +158,8 @@ def episode_metrics(step_csv: Path) -> pd.DataFrame:
         row["completed"] = int(e.end_reason == "stroke_done")
         row["strict"] = int(row["completed"] and row["max_contour_mm"] <= 1000 * NEAR_M
                             and not (row["max_sdf_depth_mm"] > cap))
+        row["strict_late"] = int(row["completed"] and row["max_contour_mm"] <= 1000 * NEAR_M
+                                 and not (row["max_sdf_depth_late_mm"] > cap))
         row["blade_ok"] = int(row["max_bevel"] <= LIMITS["bevel"] and row["max_yaw"] <= LIMITS["edge_yaw"]
                               and row["max_lean"] <= LIMITS["lean"])
         row["blade_compliant"] = int(row["strict"] and row["blade_ok"])
@@ -158,10 +174,14 @@ def summarize(df: pd.DataFrame, keys) -> pd.DataFrame:
             "episodes": len(g), "distinct_outcomes": outcome.nunique(),
             "completed_%": 100 * g.completed.mean(), "strict_%": 100 * g.strict.mean(),
             "blade_compliant_%": 100 * g.blade_compliant.mean(),
+            "strict_after_0.5s_%": 100 * g.strict_late.mean(),
             "rms_contour_mm_mean": g.rms_contour_mm.mean(), "rms_contour_mm_p95": g.rms_contour_mm.quantile(.95),
             "max_contour_mm": g.max_contour_mm.max(), "max_lag_mm": g.max_lag_mm.max(),
             "max_tip_depth_mm": g.max_sdf_depth_mm.max(), "median_max_tip_depth_mm": g.max_sdf_depth_mm.median(),
-            "max_body_depth_mm": g.max_body_depth_mm.max(), "in_band_%_mean": g.pct_in_band_sdf.mean(),
+            "max_body_depth_mm": g.max_body_depth_mm.max(),
+            "max_tip_depth_after_0.5s_mm": g.max_sdf_depth_late_mm.max(),
+            "median_max_tip_depth_after_0.5s_mm": g.max_sdf_depth_late_mm.median(),
+            "in_band_%_mean": g.pct_in_band_sdf.mean(), "tip_jitter_mm_mean": g.jitter_mm.mean(),
             "over_cap_%_mean": g.pct_over_cap_sdf.mean(),
             "max_bevel_deg": g.max_bevel.max(), "max_yaw_deg": g.max_yaw.max(), "max_lean_deg": g.max_lean.max(),
             "completion_s_mean": g.completion_time_s.mean(),
@@ -290,6 +310,12 @@ def main():
     abl = df[df.group == "abl_mpcc"].copy()
     if len(abl):
         abl["ablation"] = abl.run.str.split("_").str[0]
+        # baseline = the main MPCC runs on the same episodes: S1, S3 and the first ABL_S2_STARTS S2 starts
+        base = df[(df.group == "main_mpcc") & (df.controller == "mpcc") & df.scenario.isin(["S1", "S2", "S3"])].copy()
+        sid = pd.to_numeric(base.start_id, errors="coerce")
+        base = base[(base.scenario != "S2") | (sid < ABL_S2_STARTS)]
+        base["ablation"] = "base"
+        abl = pd.concat([base, abl], ignore_index=True)
         t = summarize(abl, ["ablation", "depth_spec", "scenario"])
         t.to_csv(SUMMARY / "table_ablation.csv", index=False, float_format="%.4f")
         to_markdown(t, SUMMARY / "table_ablation.md", "MPCC ablations (E8)")

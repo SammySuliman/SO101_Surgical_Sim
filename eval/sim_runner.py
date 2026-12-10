@@ -57,6 +57,7 @@ def parse():
     p.add_argument("--camera", default=None,
                    help="eye_x,eye_y,eye_z,target_x,target_y,target_z [m]; default: wrist, scalpel and hand")
     p.add_argument("--trace", action="store_true", help="with --viewer: draw the tip trajectory (debug draw)")
+    p.add_argument("--label", default=None, help="with --record: caption burned into the video (top left)")
     p.add_argument("--camera-side", type=float, default=-1.0, help="default camera: -1 / +1 picks the side")
     p.add_argument("--camera-distance", type=float, default=1.0, help="default camera: distance scale (2 = wider)")
     # PPO
@@ -148,6 +149,7 @@ class Viewer:
             target = centre.tolist()
             r = args.camera_distance
             eye = (centre + r * (0.10 * normal + args.camera_side * 0.13 * side + np.array([0.0, 0.0, 0.02]))).tolist()
+        self.eye, self.target, self.vm = eye, target, ViewportManager
         ViewportManager.set_camera_view("/OmniverseKit_Persp", eye=eye, target=target)
         self.draw = None
         if args.trace:
@@ -168,13 +170,15 @@ class Viewer:
             self.rm.render()
 
     def render(self, tip):
+        # re-apply the camera every frame: mouse input on the window must not move a recording
+        self.vm.set_camera_view("/OmniverseKit_Persp", eye=self.eye, target=self.target)
         if self.draw is not None and tip is not None:
             self.trace.append(tuple(float(x) for x in tip))
             if len(self.trace) > 1:
                 self.draw.draw_lines([self.trace[-2]], [self.trace[-1]], [(1.0, 0.1, 0.1, 1.0)], [4.0])
         self.rm.render()
 
-    def tick(self, t, tip, label):
+    def tick(self, t, tip):
         import time
 
         if t + 1e-9 < self.next_t:
@@ -195,7 +199,7 @@ class Viewer:
         self.next_t = 0.0
         self.wall0 = None
         for _ in range(int(self.args.fps)):  # hold the last frame (with the trace) for 1 s
-            self.rm.render()
+            self.render(None)
             if self.args.record is not None:
                 self.capture(self.viewport, str(self.args.record / f"frame_{self.frame:05d}.png"))
                 self.frame += 1
@@ -213,8 +217,16 @@ class Viewer:
             return
         ffmpeg = shutil.which("ffmpeg") or "C:/ffmpeg-7.1.1-full_build/bin/ffmpeg.exe"
         out = self.args.record.with_suffix(".mp4")
+        vf = []
+        if self.args.label:  # drawtext reads the caption from a file (no escaping of ':' or quotes needed)
+            label_file = self.args.record / "label.txt"
+            label_file.write_text(self.args.label, encoding="utf-8")
+            esc = lambda p: str(p).replace("\\", "/").replace(":", "\\:")  # noqa: E731
+            vf = ["-vf", f"drawtext=fontfile='{esc('C:/Windows/Fonts/arialbd.ttf')}':textfile='{esc(label_file)}':"
+                         "fontsize=40:fontcolor=white:box=1:boxcolor=0x57068C@0.85:boxborderw=18:x=40:y=40"]
         cmd = [ffmpeg, "-y", "-loglevel", "error", "-framerate", str(self.args.fps), "-i",
-               str(self.args.record / "frame_%05d.png"), "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "18", str(out)]
+               str(self.args.record / "frame_%05d.png"), *vf, "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "18",
+               str(out)]
         code = subprocess.call(cmd)
         print(f"[runner] video {'written' if code == 0 else 'FAILED'}: {out} ({self.frame} frames)", flush=True)
 
@@ -460,9 +472,9 @@ def main():
                     SimulationManager.step(steps=1)
                     k += 1
                     q_all_now, qd_all, rot, tip, grip_q = read_state()
-                    if view is not None:  # trace drawn 0.4 mm outside the skin so it is not hidden by it
+                    if view is not None:  # trace: the tip projected onto the skin, drawn 0.4 mm outside it
                         n_w = hand_now[:3, :3] @ path.normal[tracker.idx]
-                        view.tick(k * dt, tip + 0.0004 * n_w, f"{args.controller.upper()}  {path.name}  start {sid}")
+                        view.tick(k * dt, tip + (0.0004 - tracker.height) * n_w)
                     if k % 2 == 0:  # 20 ms tick
                         tracker.tick()
                         tracker.update(tip, rot, hand_now)

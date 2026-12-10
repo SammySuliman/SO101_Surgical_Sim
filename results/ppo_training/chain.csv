@@ -1,0 +1,2 @@
+stage,task,iterations,started_from,final_checkpoint,wall_s,exit_code
+A,IsaacContrib-Incision-StageA-TwoStroke-SO101,3506,,C:\so101\IsaacLab\logs\rsl_rl\so101_incision_v3_realistic\2026-12-10_00-13-08_A\model_3500.pt,"6,111",stopped (planned 8000; stopped by hand to fit the presentation deadline)
