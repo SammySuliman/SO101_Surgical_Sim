@@ -199,7 +199,9 @@ def main():
 
     motion = HandMotion.load(args.hand_motion) if args.scenario == "S4" else None
     starts_file = HERE / "starts" / f"{shape}_s2.npz"
-    meta_row = {"controller": args.controller + ("_safe" if args.safety else ""), "scenario": args.scenario}
+    meta_row = {"controller": args.controller + ("_safe" if args.safety else "")
+                + ("_track" if args.controller == "mpcc" and args.mpcc_hand_motion == "track" else ""),
+                "scenario": args.scenario}
     logger = EvalLogger(args.out, meta_row)
     run_info = dict(vars(args), shape=shape, physics_dt=dt, policy=str(args.policy) if args.policy else None,
                     out=str(args.out), hand_motion=str(args.hand_motion) if motion else None)
@@ -369,6 +371,7 @@ def main():
                       f"wall {time.perf_counter() - ep_t0:.1f} s", flush=True)
     logger.close()
     print(f"[runner] done in {time.perf_counter() - total_t0:.1f} s -> {args.out}", flush=True)
+    args.out.with_suffix(".done").write_text(f"{time.perf_counter() - total_t0:.1f} s\n", encoding="utf-8")
     app_utils.stop()
     app.close()
 
