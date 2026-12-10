@@ -1,0 +1,57 @@
+% ---- PPO ablation: paste into Sec. V-B (after the MPCC sentence) ----------------------------
+% Replace the "PPO: no band, blade or fine-tracking term; ... (last four partly done)." sentence with:
+
+\textit{PPO (done, Table~III).} We compare checkpoints that differ in one design choice, on the
+strict-success evaluation of Table~II. Only the filter row is a clean ablation (same policy, filter
+switched at test time). The other rows are successive training stages, so each also changes the
+starting checkpoint, and the 41-shape row also changes the depth band. They show which changes
+mattered; matched retraining is still planned. The action scale (0.03 vs.\ 0.06~rad) was a design
+fix made during training: at 0.03~rad the policy ran ahead of the reference to pre-rotate the
+wrist. It has no controlled run yet. Neither do the blade term, the fine-tracking term or
+realistic actuators.
+
+\begin{table*}[t]
+\caption{PPO ablation (idealized robot; unseen = \texttt{mix\_c}; F: filter)}
+\label{tab:ppo_ablation}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}llcccc@{}}
+\toprule
+Change (A $\to$ B) & Contour & Succ.\ \% & RMS mm & Band \% & Max mm \\
+\midrule
+\multicolumn{6}{@{}l}{\textit{Safety filter off $\to$ on (same policy)}} \\
+\quad Depth A         & training & 42 $\to$ 100 & 0.51 $\to$ 0.47 & 99.7 $\to$ 99.7 & 0.096 $\to$ 0.071 \\
+\quad Depth B         & training & 100 $\to$ 100 & 0.44 $\to$ 0.50 & 97.8 $\to$ 96.6 & 1.42 $\to$ 1.18 \\
+\quad Depth B         & unseen   & 100 $\to$ 100 & 0.46 $\to$ 0.48 & 100 $\to$ 98.6  & 1.36 $\to$ 1.11 \\
+\midrule
+\multicolumn{6}{@{}l}{\textit{Band reward + target 0.047 mm deep (vs.\ target on skin)}} \\
+\quad Depth A         & training & 100 $\to$ 42 & 0.61 $\to$ 0.51 & 33.5 $\to$ 99.7 & 0.062 $\to$ 0.096 \\
+\quad Depth A         & unseen   & 0 $\to$ 54   & 2.34 $\to$ 0.37 & 50.9 $\to$ 92.2 & 1.75 $\to$ 1.98 \\
+\midrule
+\multicolumn{6}{@{}l}{\textit{Training contours 1 $\to$ 16 $\to$ 41}} \\
+\quad unseen          & 1        & 0$^{a}$ & -- & -- & -- \\
+\quad unseen, Depth A & 16       & 54      & 0.37 & 92.2 & 1.98 \\
+\quad unseen, Depth B & 41$^{b}$ & 100     & 0.46 & 100  & 1.36 \\
+\midrule
+\multicolumn{6}{@{}l}{\textit{Lookahead 7 $\to$ 15 mm + past-end penalty, 41 contours, from scratch$^{c}$}} \\
+\quad Depth A         & training & 42 $\to$ 0 & 0.51 $\to$ 1.12 & 99.7 $\to$ 89.6 & 0.096 $\to$ 0.160 \\
+\quad Depth A         & unseen   & 54 $\to$ 0 & 0.37 $\to$ 0.92 & 92.2 $\to$ 87.5 & 1.98 $\to$ 0.225 \\
+\bottomrule
+\end{tabular}
+
+\vspace{2pt}
+\parbox{\textwidth}{\scriptsize
+$^{a}$Strokes completed on two unseen variants, during training (not the strict rule).
+$^{b}$Fine-tuned from the 16-contour model, and in the 0.5--1.5~mm band, so the band also changes.
+$^{c}$Same training budget as the 16-contour chain (8k+8k+5k iterations).}
+\end{table*}
+
+% Discussion sentences (V-C or after the table):
+% The filter is the only free improvement: on the training contour it raises Depth A success from 42% to 100%
+% and lowers max depth by 16-18% (B), at <=0.06 mm RMS and ~1 point of band time, for 0.28-0.30 ms per step.
+% The band reward turns tracking into cutting (33.5% -> 99.7% of steps in band). The lower Depth A success
+% (100% -> 42%) is the policy working right at the 0.0944 mm cap, which the filter fixes.
+% More training shapes give the largest gain on the unseen contour (0% -> 54% -> 100%).
+% A longer lookahead with a past-end penalty removed the end-of-stroke overshoot (max depth 1.98 -> 0.225 mm),
+% but trained from scratch on the same budget it stalled mid-stroke, so strict success fell to 0%.

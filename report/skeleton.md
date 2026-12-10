@@ -178,6 +178,24 @@ Max 4 IEEE pages. Page budget in brackets. `TODO` = waiting on someone/something
   - The filter caps the max depth below its 1.25 mm limit (1.42 → 1.18 mm) and changes only ~18 % of actions (band model: 67–77 %), at 0.28 ms per step. It costs about 1 point of in-band time and 0.03–0.06 mm of RMS error, because it sometimes holds the tip slightly shallower than 0.5 mm.
   - Mean |bevel| on `mix_c` is higher (3.7° vs 2.3° on the training contour), still under 10° worst case.
   - Not done: stage C (resistance force, stiffness randomization). Stage D is partly covered by 16 hand placements and the perturbed starts.
+- PPO ablation (LaTeX table in `report/ppo_ablation.tex`). Checkpoints that differ in one design choice, scored with the strict-success eval. Only the filter row is a clean ablation (same policy). The other rows are successive training stages, so the starting checkpoint changes too, and the 41-shape row also changes the depth band.
+
+  | Change | Contour | Success | RMS track err | Steps in band | Max depth |
+  |---|---|---|---|---|---|
+  | Filter off → on, Depth A | training | 42 → 100 % | 0.51 → 0.47 mm | 99.7 → 99.7 % | 0.096 → 0.071 mm |
+  | Filter off → on, Depth B | training | 100 → 100 % | 0.44 → 0.50 mm | 97.8 → 96.6 % | 1.42 → 1.18 mm |
+  | Filter off → on, Depth B | unseen | 100 → 100 % | 0.46 → 0.48 mm | 100 → 98.6 % | 1.36 → 1.11 mm |
+  | Band reward + target 0.047 mm deep (stage B → band) | training | 100 → 42 % | 0.61 → 0.51 mm | 33.5 → 99.7 % | 0.062 → 0.096 mm |
+  | Band reward + target 0.047 mm deep (stage B → band) | unseen | 0 → 54 % | 2.34 → 0.37 mm | 50.9 → 92.2 % | 1.75 → 1.98 mm |
+  | Training contours 1 → 16 → 41 | unseen | 0 (strokes completed, during training) → 54 → 100 % | – → 0.37 → 0.46 mm | – → 92.2 → 100 % | – → 1.98 → 1.36 mm |
+  | Lookahead 7 → 15 mm + past-end penalty, 41 shapes, from scratch | training | 42 → 0 % | 0.51 → 1.12 mm | 99.7 → 89.6 % | 0.096 → 0.160 mm |
+  | Lookahead 7 → 15 mm + past-end penalty, 41 shapes, from scratch | unseen | 54 → 0 % | 0.37 → 0.92 mm | 92.2 → 87.5 % | 1.98 → 0.225 mm |
+
+  - The filter is the only free improvement. It turns Depth A on the training contour from 42 % to 100 % success, and it cuts the max depth by 16–18 % at Depth B. The cost is ≤ 0.06 mm of RMS, about 1 point of band time, and 0.28–0.30 ms per step.
+  - The band reward turns tracking into cutting (33.5 → 99.7 % of steps in the band). Depth A success drops because the policy works right at the cap, which the filter fixes.
+  - More training shapes give the largest gain on the unseen contour.
+  - The longer lookahead with a past-end penalty removed the end-of-stroke overshoot. But trained from scratch with the same budget, the policy stalled mid-stroke.
+  - Not measured: action scale 0.03 vs 0.06 (a design fix made during training), the blade and fine-tracking terms, and realistic actuators.
 
 ## 6. Conclusion [0.2 p]
 - RL (PPO, Isaac Lab) traces the planned two-stroke incision on the trained contour with 100 % success: within the 0.0944 mm depth cap on every step, RMS tracking error 0.6 mm, |bevel| ≤ 8°. With a test-time safety filter, max depth falls to 0.015 mm, close to MR-MPCC's 0.0138 mm.
