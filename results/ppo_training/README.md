@@ -66,3 +66,26 @@ after 3,500 (`curves_A.csv`, column `collection_s`). A new process continuing fr
 Files: `chain.csv` (every process), `curves_<stage>.csv` (`rl/analysis/export_curves.py`: TensorBoard gate
 metrics per iteration, segments joined), `p8_<stage>.csv` (`rl/analysis/run_p8.ps1` + `p8_summary.py`: Isaac Lab
 check-evaluation, P8), checkpoints and exported policies in `rl/checkpoints/v3_realistic/<stage>/` (P9).
+
+### Outcome
+
+| Stage | Iterations | Processes | Last 250 iterations (training metrics) |
+|---|---|---|---|
+| B | 3,500 → 8,199 | 11 | completion 0.901, within cap 96.0% of steps, max depth 0.211 mm |
+| Band | 8,199 → 13,198 | 11 | completion 0.988, in band 84.8%, within cap 93.9% |
+| Deep | 13,198 → 18,197 | 11 | completion 0.984, in band 98.1%, within cap 99.91% |
+
+Band and Deep both finished all 5,000 iterations before their deadlines (Band 03:12–04:17, Deep 04:17–05:45).
+Segments ran at ≈ 6.5 min each, except while the Isaac Sim evaluation shared the GPU: the Deep segment
+15,194 → 15,693 took 1,569 s (26 min) during the PPO Depth A runs.
+
+Isaac Lab check-evaluation (P8, `p8_Band.csv` / `p8_Deep.csv`, nominal starts, 16 envs):
+- Band, training contour: 0% success, RMS 0.48 mm, 95.6% in band, max depth 0.108 mm; with the filter: 100% success, RMS 0.48 mm, 95.6% in band, max depth 0.074 mm.
+- Band, mix_c: 48% success, RMS 0.39 mm, 95.4% in band, max depth 0.118 mm; with the filter: 0% success, RMS 0.88 mm, 74.4% in band, max depth 1.530 mm.
+- Deep, training contour: 100% success, RMS 0.43 mm, 99.9% in band, max depth 1.373 mm; mix_c: 100% success, RMS 0.31 mm, 99.8% in band, max depth 1.353 mm.
+
+Safety-filter cross-check with the training set's perturbed starts (`results/p8_isaaclab/band_training_noise*.csv`,
+not part of run_p8): the filter makes the Band policy go deeper (see the work report, finding 9).
+
+The completion curves dip at the first logged iteration of almost every segment (all 2,048 environments start in step
+after a restart); the following iterations are back at the segment's level.
