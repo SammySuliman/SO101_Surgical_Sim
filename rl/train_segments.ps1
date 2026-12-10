@@ -11,15 +11,21 @@ The stage's target-lowering curriculum counts env steps in the process (common_s
 segment gets STAGE_CURRICULUM_OFFSET = (iterations already done in this stage) x 24 steps.
 
     .\rl\train_segments.ps1 -Stage B -Until 8200 -StageStart 3500
-    .\rl\train_segments.ps1 -Stage Band -Until 11000         # starts from B's last checkpoint
-    .\rl\train_segments.ps1 -Stage Deep -Until 13500
+    .\rl\train_segments.ps1 -Stage Band -Iterations 5000     # from B's last checkpoint, 5000 more iterations
+    .\rl\train_segments.ps1 -Stage Deep -Iterations 5000 -Deadline 2026-12-10T06:40
+
+Stopping early, always at a segment boundary (the last checkpoint is the stage's result): -Deadline skips a
+segment that would end after that time (judged by the previous segment's duration), and creating the file
+<IsaacLab>\..\train_logs\stop_<Stage> stops before the next segment.
 
 Segment logs: <IsaacLab>\..\train_logs\train_<Stage>_<first iteration>.log. Every segment adds a row to
 results/ppo_training/chain.csv (written by train_v3_realistic.ps1).
 #>
 param(
     [Parameter(Mandatory = $true)][ValidateSet("B", "Band", "Deep")][string]$Stage,
-    [Parameter(Mandatory = $true)][int]$Until,  # stop once the last checkpoint reaches this cumulative iteration
+    [int]$Until = 0,                            # stop once the last checkpoint reaches this cumulative iteration
+    [int]$Iterations = 0,                       # or: this many iterations after the stage's start
+    [string]$Deadline = "",                     # do not start a segment that would end after this time
     [int]$Segment = 500,
     [int]$StageStart = -1,                      # cumulative iteration this stage started from (default: see below)
     [string]$Affinity = "0xFFFF",               # CPUs for training (inherited by the child processes)
@@ -54,6 +60,9 @@ if ($StageStart -lt 0) {
     }
 }
 
+if ($Until -le 0 -and $Iterations -le 0) { throw "give -Until or -Iterations" }
+$stopFile = Join-Path $logDir "stop_$Stage"
+$lastDur = [TimeSpan]::Zero
 while ($true) {
     $from = Get-Last $Stage
     if (-not $from) {
@@ -62,8 +71,14 @@ while ($true) {
         if ($StageStart -lt 0) { $StageStart = Get-Iter $from }
     }
     if ($StageStart -lt 0) { throw "cannot tell where stage $Stage started: pass -StageStart" }
+    if ($Until -le 0) { $Until = $StageStart + $Iterations }
     $it = Get-Iter $from
     if ($it -ge $Until) { break }
+    if (Test-Path $stopFile) { "[$((Get-Date).ToString('s'))] stop file $stopFile found at $it"; break }
+    if ($Deadline -and ((Get-Date) + $lastDur) -gt [datetime]$Deadline) {
+        "[$((Get-Date).ToString('s'))] deadline ${Deadline}: stopping at $it (a segment takes ~$([int]$lastDur.TotalMinutes) min)"; break
+    }
+    $segStart = Get-Date
     $n = [Math]::Min($Segment, $Until - $it)
     $env:STAGE_CURRICULUM_OFFSET = "$(($it - $StageStart) * 24)"
     "[$((Get-Date).ToString('s'))] $Stage segment: iterations $it -> $($it + $n) from $from (curriculum offset $env:STAGE_CURRICULUM_OFFSET steps)"
@@ -82,6 +97,7 @@ while ($true) {
     if (Test-Path $seglog) { Move-Item $seglog (Join-Path $logDir "train_${Stage}_$it.log") -Force }
     $after = Get-Last $Stage
     if (-not $after -or (Get-Iter $after) -le $it) { throw "segment from $it produced no new checkpoint" }
+    $lastDur = (Get-Date) - $segStart
 }
 Remove-Item Env:STAGE_CURRICULUM_OFFSET -ErrorAction SilentlyContinue
-"[$((Get-Date).ToString('s'))] stage $Stage reached $Until"
+"[$((Get-Date).ToString('s'))] stage $Stage done at $(Get-Iter (Get-Last $Stage)) (target $Until)"

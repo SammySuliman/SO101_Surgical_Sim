@@ -35,3 +35,34 @@ For comparison, the idealized v3 robot runs 0.459 s per iteration (107,000 steps
 Not included: iterations added if a gate fails (P7: 0.73 s each), the Isaac Lab check-evaluation (P8) and
 export (P9). The prompt's "about 1–2 h" does not match the measured rate: even the idealized robot
 would need 26,000 × 0.459 s = 3 h 19 min.
+
+## What actually ran (2026-12-10)
+
+**The estimate did not hold.** Within one training process the collection time per iteration kept growing:
+stage A ran at 0.72 s per iteration at the start, 0.93 s after 1,000 iterations, 2.09 s after 2,000 and 2.85 s
+after 3,500 (`curves_A.csv`, column `collection_s`). A new process continuing from the same policy is back at
+≈ 0.6 s. Nothing in the task code accumulates state; the cause is in the simulator stack and was not isolated.
+
+**Deadline.** The final presentation was at 14:00 on 2026-12-10, with all data due by 11:30. So:
+
+- **Stage A** was stopped by hand at iteration 3,506 (checkpoint `model_3500.pt`, planned 8,000). The gates were
+  met at iteration 3,300: stroke completion 0.955 (gate ≈ 0.88), RMS path error 1.0 mm; max bevel 8.96°
+  (gate ≈ 7°, not quite met).
+- From stage B on, every stage runs as a **chain of short processes** (`rl/train_segments.ps1`, 500 iterations
+  each): each continues from the previous one's last checkpoint (actor, critic, normalizer, optimizer state and
+  the iteration counter are restored), so the result is the same as one long run, at ≈ 0.8–1.0 s per iteration
+  including the restart. The target-lowering curriculum counts env steps within a process, so each segment is
+  given `STAGE_CURRICULUM_OFFSET` = (iterations already done in the stage) × 24 (`mdp_two_stroke.lower_target`).
+  At the start of a resumed process every environment is reset, so for its first ~25 iterations no episode has
+  finished; `export_curves.py` drops the first 30 iterations of every resumed run folder.
+- **Stage B**: from A's model_3500 to iteration 8,200 (the target reaches the skin at 7,667 = 3,500 + 100,000/24,
+  then ~530 iterations on the skin). The first B process was stopped at 4,100 to switch to segments (its row in
+  `chain.csv`); an earlier attempt (`*_B_aborted_restart8000`, 3,500–3,834) was discarded.
+- **Band and Deep**: 5,000 iterations each as planned, but with a deadline (Band 05:00, Deep 06:45): the driver
+  stops at a segment boundary rather than start a segment that would end after it. The iterations actually
+  trained are in `chain.csv` (one row per process) and in the deck's / report's stage table.
+- The aborted/stopped processes cost about 6 min (the discarded B attempt) of wasted training.
+
+Files: `chain.csv` (every process), `curves_<stage>.csv` (`rl/analysis/export_curves.py`: TensorBoard gate
+metrics per iteration, segments joined), `p8_<stage>.csv` (`rl/analysis/run_p8.ps1` + `p8_summary.py`: Isaac Lab
+check-evaluation, P8), checkpoints and exported policies in `rl/checkpoints/v3_realistic/<stage>/` (P9).
