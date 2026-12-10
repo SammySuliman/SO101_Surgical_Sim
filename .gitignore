@@ -1,2 +1,5 @@
 __pycache__/
 *.pyc
+
+# isaaclab play / eval_isaaclab.py export a copy of the policy next to the checkpoint they load
+rl/checkpoints/**/exported/
