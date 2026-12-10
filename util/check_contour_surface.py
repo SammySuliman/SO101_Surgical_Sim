@@ -12,6 +12,11 @@ from contour_reference import ContourReference
 
 def load_hand_triangles(stage_file):
     stage = Usd.Stage.Open(str(stage_file), load=Usd.Stage.LoadNone)
+    return hand_triangles_in_frame(stage)
+
+
+def hand_triangles_in_frame(stage):
+    """Read the composed mesh in HandFrame, including live stage edits."""
     frame = stage.GetPrimAtPath("/World/HandFrame")
     if not frame or UsdGeom.GetStageMetersPerUnit(stage) != 1.0:
         raise ValueError("Expected /World/HandFrame on a stage authored in metres.")
