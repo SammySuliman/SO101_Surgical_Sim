@@ -122,10 +122,15 @@ def main():
     args = p.parse_args()
     if args.affinity:  # children inherit the CPU set and the below-normal priority (keeps training responsive)
         import ctypes
+        from ctypes import wintypes
 
-        k32 = ctypes.windll.kernel32
-        k32.SetProcessAffinityMask(k32.GetCurrentProcess(), ctypes.c_size_t(int(args.affinity, 16)))
-        k32.SetPriorityClass(k32.GetCurrentProcess(), 0x4000)
+        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        k32.GetCurrentProcess.restype = wintypes.HANDLE
+        k32.SetProcessAffinityMask.argtypes = [wintypes.HANDLE, ctypes.c_size_t]
+        k32.SetPriorityClass.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+        me = k32.GetCurrentProcess()
+        if not (k32.SetProcessAffinityMask(me, int(args.affinity, 16)) and k32.SetPriorityClass(me, 0x4000)):
+            print(f"[matrix] could not set affinity/priority: error {ctypes.get_last_error()}", flush=True)
     policies = {d: str(Path(v).resolve()) for d, v in (("A", args.policy_A), ("B", args.policy_B)) if v}
     todo = [j for j in jobs(policies) if j[0] in args.groups or args.list]
     if args.only:

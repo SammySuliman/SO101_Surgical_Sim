@@ -48,6 +48,17 @@ def parse():
     p.add_argument("--physics-hz", type=float, default=100.0)
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--notes", default="")
+    # viewing / recording (no effect on the controllers or the logged results)
+    p.add_argument("--viewer", action="store_true", help="open the Isaac Sim window and render while running")
+    p.add_argument("--realtime", action="store_true", help="with --viewer: pace the run to wall-clock time")
+    p.add_argument("--record", type=Path, default=None,
+                   help="save viewport frames here (implies --viewer) and encode <dir>.mp4 with ffmpeg")
+    p.add_argument("--fps", type=float, default=30.0, help="render / record rate in simulated time")
+    p.add_argument("--camera", default=None,
+                   help="eye_x,eye_y,eye_z,target_x,target_y,target_z [m]; default: wrist, scalpel and hand")
+    p.add_argument("--trace", action="store_true", help="with --viewer: draw the tip trajectory (debug draw)")
+    p.add_argument("--camera-side", type=float, default=-1.0, help="default camera: -1 / +1 picks the side")
+    p.add_argument("--camera-distance", type=float, default=1.0, help="default camera: distance scale (2 = wider)")
     # PPO
     p.add_argument("--policy", type=Path)
     p.add_argument("--safety", action="store_true")
@@ -107,11 +118,113 @@ def align_physics_scene(stage):
     print("[runner] physics scene: Isaac Lab PhysxCfg defaults (TGS, external forces every iteration)", flush=True)
 
 
+class Viewer:
+    """Render the Isaac Sim viewport while the runner steps physics itself (RenderingManager.render() updates
+    the app without stepping physics), optionally pacing to wall-clock time and saving frames for a video."""
+
+    def __init__(self, app, args, hand_to_world, strokes):
+        import numpy as np
+        from isaacsim.core.rendering_manager import RenderingManager, ViewportManager
+
+        self.app, self.args, self.np = app, args, np
+        self.rm = RenderingManager
+        self.period = 1.0 / args.fps
+        self.next_t = 0.0
+        self.frame = 0
+        self.wall0 = None
+        self.trace = []
+        if args.camera:
+            v = [float(x) for x in args.camera.split(",")]
+            eye, target = v[:3], v[3:]
+        else:  # look at the back of the hand (the contour) along the skin normal, from slightly above
+            pts = np.vstack([p.surface for p in strokes])
+            centre_h = 0.5 * (pts.min(0) + pts.max(0))
+            normal_h = np.mean(np.vstack([p.normal for p in strokes]), axis=0)
+            normal_h /= np.linalg.norm(normal_h)
+            centre = hand_to_world[:3, :3] @ centre_h + hand_to_world[:3, 3]
+            normal = hand_to_world[:3, :3] @ normal_h
+            side = np.cross([0.0, 0.0, 1.0], normal)
+            side /= np.linalg.norm(side)  # horizontal, across the arm's approach (the arm comes along the normal)
+            target = centre.tolist()
+            r = args.camera_distance
+            eye = (centre + r * (0.10 * normal + args.camera_side * 0.13 * side + np.array([0.0, 0.0, 0.02]))).tolist()
+        ViewportManager.set_camera_view("/OmniverseKit_Persp", eye=eye, target=target)
+        self.draw = None
+        if args.trace:
+            try:
+                from isaacsim.util.debug_draw import _debug_draw
+
+                self.draw = _debug_draw.acquire_debug_draw_interface()
+            except Exception as exc:  # noqa: BLE001
+                print(f"[runner] no debug draw ({exc}); tip trace off", flush=True)
+        if args.record is not None:
+            args.record.mkdir(parents=True, exist_ok=True)
+            for old in args.record.glob("frame_*.png"):
+                old.unlink()
+            from omni.kit.viewport.utility import capture_viewport_to_file, get_active_viewport
+
+            self.viewport, self.capture = get_active_viewport(), capture_viewport_to_file
+        for _ in range(30):  # let the window and the first frames come up
+            self.rm.render()
+
+    def render(self, tip):
+        if self.draw is not None and tip is not None:
+            self.trace.append(tuple(float(x) for x in tip))
+            if len(self.trace) > 1:
+                self.draw.draw_lines([self.trace[-2]], [self.trace[-1]], [(1.0, 0.1, 0.1, 1.0)], [4.0])
+        self.rm.render()
+
+    def tick(self, t, tip, label):
+        import time
+
+        if t + 1e-9 < self.next_t:
+            return
+        self.next_t += self.period
+        self.render(tip)
+        if self.args.record is not None:
+            self.capture(self.viewport, str(self.args.record / f"frame_{self.frame:05d}.png"))
+            self.frame += 1
+        if self.args.realtime:
+            if self.wall0 is None:
+                self.wall0 = time.perf_counter() - t
+            lag = (self.wall0 + t) - time.perf_counter()
+            if lag > 0:
+                time.sleep(lag)
+
+    def end_episode(self):
+        self.next_t = 0.0
+        self.wall0 = None
+        for _ in range(int(self.args.fps)):  # hold the last frame (with the trace) for 1 s
+            self.rm.render()
+            if self.args.record is not None:
+                self.capture(self.viewport, str(self.args.record / f"frame_{self.frame:05d}.png"))
+                self.frame += 1
+        if self.draw is not None:
+            self.trace.clear()
+            self.draw.clear_lines()
+
+    def close(self):
+        import shutil
+        import subprocess
+
+        for _ in range(20):  # flush pending captures
+            self.rm.render()
+        if self.args.record is None:
+            return
+        ffmpeg = shutil.which("ffmpeg") or "C:/ffmpeg-7.1.1-full_build/bin/ffmpeg.exe"
+        out = self.args.record.with_suffix(".mp4")
+        cmd = [ffmpeg, "-y", "-loglevel", "error", "-framerate", str(self.args.fps), "-i",
+               str(self.args.record / "frame_%05d.png"), "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "18", str(out)]
+        code = subprocess.call(cmd)
+        print(f"[runner] video {'written' if code == 0 else 'FAILED'}: {out} ({self.frame} frames)", flush=True)
+
+
 def main():
     args = parse()
     from isaacsim import SimulationApp
 
-    app = SimulationApp({"headless": True})
+    show = args.viewer or args.record is not None
+    app = SimulationApp({"headless": not show, "width": 1920, "height": 1080} if show else {"headless": True})
     import numpy as np
     import omni.physics.tensors as tensors
     import omni.usd
@@ -203,6 +316,7 @@ def main():
                 + ("_track" if args.controller == "mpcc" and args.mpcc_hand_motion == "track" else ""),
                 "scenario": args.scenario}
     logger = EvalLogger(args.out, meta_row)
+    view = Viewer(app, args, hand_to_world0, strokes) if show else None
     run_info = dict(vars(args), shape=shape, physics_dt=dt, policy=str(args.policy) if args.policy else None,
                     out=str(args.out), hand_motion=str(args.hand_motion) if motion else None)
     run_info.pop("hand_motion_obj", None)
@@ -293,9 +407,11 @@ def main():
                 # PhysX gives the arm a deterministic ~1.5 mrad shoulder-lift kick on the first step after a
                 # reset (CPU and GPU alike, whatever the write order), ringing for ~0.5 s (tip ~1 mm, depth
                 # spike ~0.26 mm); the episode starts from the settled state, like MPCCSession's warm-up.
-                for _ in range(int(round(args.settle / dt))):
+                for i in range(int(round(args.settle / dt))):
                     arm.set_dof_position_targets(target_all[None].astype(np.float32), row)
                     SimulationManager.step(steps=1)
+                    if view is not None and i % 4 == 0:
+                        view.render(None)
                 tracker.reset()
                 q_all_now, qd_all, rot, tip, grip_q = read_state()
                 tracker.update(tip, rot, hand_to_world0)
@@ -344,6 +460,9 @@ def main():
                     SimulationManager.step(steps=1)
                     k += 1
                     q_all_now, qd_all, rot, tip, grip_q = read_state()
+                    if view is not None:  # trace drawn 0.4 mm outside the skin so it is not hidden by it
+                        n_w = hand_now[:3, :3] @ path.normal[tracker.idx]
+                        view.tick(k * dt, tip + 0.0004 * n_w, f"{args.controller.upper()}  {path.name}  start {sid}")
                     if k % 2 == 0:  # 20 ms tick
                         tracker.tick()
                         tracker.update(tip, rot, hand_now)
@@ -361,6 +480,8 @@ def main():
                         elif tracker.ticks >= int(round(EPISODE_S / 0.02)):
                             reason = "time_out"
                 duration = k * dt
+                if view is not None:
+                    view.end_episode()
                 logger.end(tracker, reason, duration, duration if reason == "stroke_done" else None,
                            time.perf_counter() - ep_t0, args.notes)
                 s = tracker.stats
@@ -370,6 +491,8 @@ def main():
                       f"in band {100 * s['in_band'] / max(1, s['steps']):.1f} %, max bevel {s['bevel_max']:.2f} deg, "
                       f"wall {time.perf_counter() - ep_t0:.1f} s", flush=True)
     logger.close()
+    if view is not None:
+        view.close()
     print(f"[runner] done in {time.perf_counter() - total_t0:.1f} s -> {args.out}", flush=True)
     args.out.with_suffix(".done").write_text(f"{time.perf_counter() - total_t0:.1f} s\n", encoding="utf-8")
     app_utils.stop()
