@@ -30,3 +30,38 @@ class StageAPPORunnerCfg(RslRlOnPolicyRunnerCfg):
         desired_kl=0.01,
         max_grad_norm=1.0,
     )
+
+
+@configclass
+class StageATwoStrokePPORunnerCfg(StageAPPORunnerCfg):
+    max_iterations = 3000
+    experiment_name = "so101_incision_stage_a_two_stroke"
+
+
+@configclass
+class StageBPPORunnerCfg(StageATwoStrokePPORunnerCfg):
+    # same experiment folder as the two-stroke stage A, so --resume continues from the latest stage-A model
+    max_iterations = 8000
+
+
+@configclass
+class StageBBandPPORunnerCfg(StageATwoStrokePPORunnerCfg):
+    # same experiment folder, so --resume continues from the latest stage-B model
+    max_iterations = 5000
+
+
+# generalization tasks (*-Gen-*): their own folder, since the observation is larger
+@configclass
+class GenStageAPPORunnerCfg(StageATwoStrokePPORunnerCfg):
+    max_iterations = 8000
+    experiment_name = "so101_incision_gen"
+
+
+@configclass
+class GenStageBPPORunnerCfg(GenStageAPPORunnerCfg):
+    max_iterations = 8000
+
+
+@configclass
+class GenStageBBandPPORunnerCfg(GenStageAPPORunnerCfg):
+    max_iterations = 5000

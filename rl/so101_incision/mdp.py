@@ -1,6 +1,8 @@
 """Stage-A MDP terms: trace the incision contour 2 mm above the skin (no contact).
 
-Path data comes from SO101_Surgical_Sim/rl/stage_a_path.npz (robot base frame = env-local frame).
+Path data comes from SO101_Surgical_Sim/rl/legacy/stage_a_path_v1.npz (robot base frame = env-local frame):
+the original single-lap file for the original HandFrame pose. It is kept unchanged so results of this
+task stay reproducible; the placed two-stroke task lives in mdp_two_stroke.py.
 Per-env progress lives on ``env._stage_a``; ``_update`` refreshes it once per control step.
 """
 
@@ -13,7 +15,7 @@ import torch
 from isaaclab.utils.math import quat_apply
 
 PATH_FILE = os.environ.get(
-    "STAGE_A_PATH", r"C:\Users\kepte\Documents\PlatformIO\SO101_Surgical_Sim\rl\stage_a_path.npz"
+    "STAGE_A_PATH", r"C:\Users\kepte\Documents\PlatformIO\SO101_Surgical_Sim\rl\legacy\stage_a_path_v1.npz"
 )
 TIP_OFFSET = (-0.0022, -0.0007, -0.1498)  # scalpel tip in the gripper link frame [m]
 WINDOW = range(-10, 31)  # progress search window [path indices, ~0.18 mm each]
@@ -25,6 +27,9 @@ def _st(env) -> SimpleNamespace:
     st = getattr(env, "_stage_a", None)
     if st is None:
         data = np.load(PATH_FILE)
+        if "joints" not in data.files or data["joints"].ndim != 2:
+            raise ValueError(f"{PATH_FILE} is not a stage-A v1 (single-lap) file. Point STAGE_A_PATH at "
+                             "rl/legacy/stage_a_path_v1.npz; rl/stage_a_path.npz is for the two-stroke task.")
         dev = env.device
         t = lambda k: torch.tensor(data[k], dtype=torch.float32, device=dev)  # noqa: E731
         robot = env.scene["robot"]
