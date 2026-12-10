@@ -1,0 +1,7 @@
+[runner] physics scene: Isaac Lab PhysxCfg defaults (TGS, external forces every iteration)
+[runner] physics dt 0.01 s; dofs ['shoulder_pan', 'shoulder_lift', 'elbow_flex', 'wrist_flex', 'wrist_roll', 'gripper']; stiffness [ 17.725 150.221 302.86  275.055  43.131   2.167]; damping [0.00709 0.06009 0.12114 0.11002 0.01725 0.00087]
+[runner] MPCC stroke 1: length 44.71 mm, T 14.90 s, seed IK error 0.0000 mm, depth target 0.0472 mm
+[runner] mix_c/1 start exact: stroke_done at 14.76 s, progress 0.992, RMS err 0.054 mm, max depth 0.0696 mm, in band 99.9 %, max bevel 7.63 deg, wall 12.5 s
+[runner] MPCC stroke 2: length 42.22 mm, T 14.07 s, seed IK error 0.0000 mm, depth target 0.0472 mm
+[runner] mix_c/2 start exact: stroke_done at 14.76 s, progress 1.000, RMS err 0.077 mm, max depth 0.0868 mm, in band 100.0 %, max bevel 7.77 deg, wall 9.8 s
+[runner] done in 23.8 s -> C:\Users\saaki\Desktop\School\NYU\Courses\Reinforcement Learning and Optimal Control for Autonomous Systems\Project\SO101_Surgical_Sim\results\eval\abl_mpcc\nodepth_S3_A.csv
