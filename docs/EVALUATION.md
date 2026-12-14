@@ -60,6 +60,36 @@ Compute numbers from S1–S4 were measured while PPO trained on the same machine
 - Action: target increment, target_k = clamp(target_{k−1} + 0.0058·a), ramped over the two 100 Hz substeps. This replaced the measured-relative action, which lets the scene robot fall under gravity (P1/P7). The 0.06 scale in the prompt's P10 applied to the old action.
 - `--safety`: the depth safety filter (NumPy copy of `safety_two_stroke.py`, one-constraint QP keeping the predicted depth halfway between target and cap, active within 3 mm of the path).
 
+## Shared scalpel and tissue force (integration branch)
+
+Both methods now use the same scalpel and the same tissue resistance, from one file with no Isaac imports:
+`rl/so101_incision/scalpel_tissue.py` (parameters in `rl/so101_incision/tissue_params.json`).
+
+- **Scalpel** (`ppo_standin_v1`): PPO's stand-in scalpel. The handle hangs 43 mm below the gripper along its −z,
+  and the 10 mm blade ends at the tip (gripper-frame offset (−2.2, −0.7, −149.8) mm). The blade edge is turned by
+  each contour's mount angle (`mount_angle_rad` in the path npz). `sim_runner --scalpel shared` (the default)
+  hides the scene's `ScalpelMount` and draws this scalpel. MPCC's depth rows use its 324 non-tip points.
+  `analyze.py` uses the same points for "body depth" whenever a run's `scalpel` column says `ppo_standin_v1`.
+  PPO's tissue tasks penalise the same whole-scalpel depth (−5 per mm past the cap).
+  `--scalpel scene` reproduces the old runs.
+- **Tissue force**: a force on the gripper body at the tip, active while the tip is below the skin and within 3 mm
+  of the path:
+  F = (k·d + c_n·max(−v·n, 0))·n − (μ·d + c_t·|v_s|)·v_s/√(|v_s|² + v_eps²),
+  where d is the depth below the tangent plane at the tracker's nearest path point, n is the outward skin normal,
+  v is the tip velocity (finite difference over one 10 ms physics step, the same in both simulators) and v_s is its
+  tangential part. This is a spring that pushes the blade out, plus drag against the cutting direction that grows
+  with depth and speed. **The values are placeholders** (k = 200 N/m, c_n = 5 N·s/m, μ = 300 N/m, c_t = 20 N·s/m):
+  about 0.1 N at Depth A and 0.4 N at Depth B. The SO-101 tip gives way by 2.5–4.6 mm/N along the normal, so
+  realistic skin forces (several N) would need a stiffer arm. Replace the values once you have measured ones; both
+  sides read the same file (or `$STAGE_A2_TISSUE_PARAMS`).
+- **Tissue factor**: a multiplier on k, c_n, μ and c_t. PPO trains with a random factor in [0.5, 1.5] per episode.
+  The eval uses `--tissue-factor` (default 1.0), and `--tissue off` turns the force off. The factor is logged in the
+  step and episode CSVs, along with the force magnitude (`tissue_force_n`, `tissue_force_mean_n`/`_max_n`).
+- **How each method copes**: MPCC adds a joint-target feed-forward −Jᵀ F̂ / k_drive, where F̂ is the model force at
+  the target depth moving at 3 mm/s along the path (`--mpcc-tissue ff`, or `none` for the ablation). This is the
+  counterpart of its gravity feed-forward, and MPCC knows the model, as it knows the arm. PPO does not observe the
+  force. It learns to push through it in stage C (`BandTissue`/`DeepTissue` in `rl/train_v3_realistic.ps1`).
+
 ## Metrics (E3, E4) and success
 
 - **Contour error**: distance from the tip to the continuous (piecewise-linear) lifted path, recomputed from the logged tip position in HandFrame. RMS and max per episode. The tracker's own distance (to the nearest 0.18 mm sample) is also logged.

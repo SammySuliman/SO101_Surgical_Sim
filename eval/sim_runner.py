@@ -88,6 +88,17 @@ def parse():
                    help="sag handling: the original integral correction (started at tau_g/k), or gravity "
                         "feed-forward tau_g(q)/k each physics step plus the integral on the residual")
     p.add_argument("--settle", type=float, default=2.0, help="hold time before each episode [s] (both controllers)")
+    # integration branch (docs/EVALUATION.md, "Shared scalpel and tissue"): the defaults are the shared scalpel and
+    # the tissue force; --scalpel scene --tissue off reproduce the runs made before them
+    p.add_argument("--scalpel", choices=("shared", "scene"), default="shared",
+                   help="shared: PPO's stand-in scalpel (rl/so101_incision/scalpel_tissue.py) for MPCC's depth rows, "
+                        "the drawn scalpel and the logged label; scene: the scene's scalpel mesh (old runs)")
+    p.add_argument("--tissue", choices=("on", "off"), default="on", help="tissue resistance on the tool tip")
+    p.add_argument("--tissue-factor", type=float, default=1.0, help="tissue strength (1 = tissue_params.json)")
+    p.add_argument("--tissue-params", type=Path, default=None, help="tissue parameter file (default: the shared one)")
+    p.add_argument("--mpcc-tissue", choices=("ff", "none"), default="ff",
+                   help="ff: MPCC offsets its joint targets by -J^T F_expected / k (the tissue model's force on plan), "
+                        "as it does for gravity; none: it only sees the force through its measured joints")
     p.add_argument("--physics-settings", choices=("isaaclab", "scene"), default="isaaclab",
                    help="PhysX scene solver settings: Isaac Lab's PhysxCfg defaults (as PPO trained) or the scene "
                         "USD's unauthored defaults (external forces once per step: noisy TGS joint velocities)")
@@ -117,6 +128,25 @@ def align_physics_scene(stage):
     api.CreateFrictionOffsetThresholdAttr().Set(0.04)
     api.CreateFrictionCorrelationDistanceAttr().Set(0.025)
     print("[runner] physics scene: Isaac Lab PhysxCfg defaults (TGS, external forces every iteration)", flush=True)
+
+
+def use_shared_scalpel(stage, robot_path, triangles):
+    """Swap the scene's scalpel (gripper/ScalpelMount, a handle mounted ~85 deg off the virtual blade) for the
+    shared stand-in scalpel (blade + handle along the virtual blade), as a visual-only mesh on the gripper link.
+    Nothing in the scene collides with it; depth is geometric (MPCC's rows, the analysis)."""
+    import numpy as np
+    from pxr import Gf, UsdGeom, Vt
+
+    mount = stage.GetPrimAtPath(robot_path.AppendPath("gripper/ScalpelMount"))
+    if mount:
+        mount.SetActive(False)
+    mesh = UsdGeom.Mesh.Define(stage, robot_path.AppendPath("gripper/SharedScalpel"))
+    pts = np.asarray(triangles, dtype=float).reshape(-1, 3)
+    mesh.CreatePointsAttr(Vt.Vec3fArray([Gf.Vec3f(*map(float, p)) for p in pts]))
+    mesh.CreateFaceVertexCountsAttr(Vt.IntArray([3] * len(triangles)))
+    mesh.CreateFaceVertexIndicesAttr(Vt.IntArray(list(range(len(pts)))))
+    mesh.CreateDisplayColorAttr(Vt.Vec3fArray([Gf.Vec3f(0.75, 0.75, 0.8)]))
+    print(f"[runner] scalpel: shared stand-in ({len(triangles)} triangles); scene ScalpelMount deactivated", flush=True)
 
 
 class Viewer:
@@ -251,6 +281,13 @@ def main():
     from controllers import HoldController, MPCCController, PPOController
     from eval_logger import EvalLogger
 
+    sys.path.insert(0, str(REPO / "rl" / "so101_incision"))
+    import scalpel_tissue  # the shared scalpel and tissue model (no Isaac Lab imports)
+
+    tissue_params = scalpel_tissue.load_params(args.tissue_params)
+    tissue_factor = args.tissue_factor if args.tissue == "on" else 0.0
+    print(f"[runner] scalpel {args.scalpel}; tissue {args.tissue} (factor {tissue_factor}): {tissue_params}", flush=True)
+
     shape = args.shape or ("mix_c" if args.scenario == "S3" else "stage_a_path")
     strokes = load_strokes(shape)
     spec = DEPTH_SPECS[args.depth]
@@ -286,6 +323,8 @@ def main():
                  tool_triangles_tip=tool_triangles_in_tip(stage, model), tip_to_gripper=model.tip_to_gripper,
                  joint_limits_rad=model.joint_limits_rad)
         print(f"[runner] wrote {geometry_file}", flush=True)
+    if args.scalpel == "shared":
+        use_shared_scalpel(stage, ROBOT_PATH, scalpel_tissue.scalpel_triangles_gripper(strokes[0].mount))
     if args.physics_settings == "isaaclab":
         align_physics_scene(stage)
     SimulationManager.setup_simulation(dt=1.0 / args.physics_hz, device="cpu")
@@ -314,7 +353,10 @@ def main():
         from scalpel_depth import tool_triangles_in_tip
 
         field = HandSignedDistance(check_contour_surface.hand_triangles_in_frame(stage))
-        tool_vertices = np.unique(tool_triangles_in_tip(stage, model).reshape(-1, 3), axis=0)
+        if args.scalpel == "shared":  # the same points as PPO's whole-scalpel depth term (row 0 = the tip)
+            tool_vertices = scalpel_tissue.scalpel_points_tip(strokes[0].mount)[1:]
+        else:
+            tool_vertices = np.unique(tool_triangles_in_tip(stage, model).reshape(-1, 3), axis=0)
     if args.controller == "ppo":
         from blade_frame import URDFModel
 
@@ -326,7 +368,9 @@ def main():
     starts_file = HERE / "starts" / f"{shape}_s2.npz"
     meta_row = {"controller": args.controller + ("_safe" if args.safety else "")
                 + ("_track" if args.controller == "mpcc" and args.mpcc_hand_motion == "track" else ""),
-                "scenario": args.scenario}
+                "scenario": args.scenario,
+                "scalpel": scalpel_tissue.SCALPEL_NAME if args.scalpel == "shared" else "scene",
+                "tissue_factor": tissue_factor}
     logger = EvalLogger(args.out, meta_row)
     view = Viewer(app, args, hand_to_world0, strokes) if show else None
     run_info = dict(vars(args), shape=shape, physics_dt=dt, policy=str(args.policy) if args.policy else None,
@@ -344,6 +388,38 @@ def main():
 
     class Ctx:
         pass
+
+    # the depth the tissue feed-forward assumes: MPCC's own target depth (the surface for the surfaceA ablation)
+    depth_m_ff = 0.0 if (args.depth == "A" and args.depth_a_target == "surface") else spec.target
+    n_links = int(arm.max_links)
+    force_buf = np.zeros((1, n_links, 3), dtype=np.float32)
+    pos_buf = np.zeros((1, n_links, 3), dtype=np.float32)
+    k_arm = np.maximum(stiffness[arm_ids], 1e-6)
+
+    def tissue_force(tip, prev_tip, hand_now, path, tracker):
+        """The shared tissue force on the tool tip (world) for the state after the last physics step: the
+        tracker's nearest path point (last 20 ms tick), the tip's height above that point's tangent plane and
+        the tip velocity over the last physics step, as tissue_two_stroke.py computes it in training."""
+        rot = hand_now[:3, :3]
+        n_w = rot @ path.normal[tracker.idx]
+        surf_w = rot @ path.surface[tracker.idx] + hand_now[:3, 3]
+        height = float((tip - surf_w) @ n_w)
+        return scalpel_tissue.tissue_force_np(height, tracker.dist, n_w, (tip - prev_tip) / dt, tissue_params,
+                                              tissue_factor)
+
+    def apply_tip_force(force, tip):
+        force_buf[0, gripper_link], pos_buf[0, gripper_link] = force, tip
+        arm.apply_forces_and_torques_at_position(force_buf, None, pos_buf, row, True)
+
+    def tissue_feed_forward(q, hand_now, path, tracker):
+        """MPCC: joint-target offset -J^T F / k for the force the tissue model predicts on plan (the target
+        depth, 3 mm/s along the path), like its gravity feed-forward tau_g / k."""
+        rot = hand_now[:3, :3]
+        f = scalpel_tissue.expected_force_np(depth_m_ff, rot @ path.normal[tracker.idx], rot @ path.heading[tracker.idx],
+                                             TARGET_SPEED_M_S, tissue_params) * tissue_factor
+        tip_t, axes, origins = model._chain(q, None)
+        jac = np.cross(axes, tip_t[:3, 3] - origins)  # (5 joints, 3): d tip / d q_j
+        return -(jac @ f) / k_arm
 
     total_t0 = time.perf_counter()
     for stroke_no in args.strokes:
@@ -426,6 +502,7 @@ def main():
                         view.render(None)
                 tracker.reset()
                 q_all_now, qd_all, rot, tip, grip_q = read_state()
+                prev_tip, force = tip.copy(), np.zeros(3)  # no tip velocity before the first episode step
                 tracker.update(tip, rot, hand_to_world0)
                 if args.controller == "mpcc":
                     # nominal = the start joints, so the first command equals the hold target (no step)
@@ -436,6 +513,7 @@ def main():
                 logger.begin(tracker, sid)
                 k, reason, tick_compute, tick_flags, tick_filter, ctrl_progress = 0, None, None, [], False, None
                 need_gravity = args.controller == "mpcc" and args.mpcc_gravity == "ff"
+                need_tissue_ff = args.controller == "mpcc" and args.mpcc_tissue == "ff" and tissue_factor > 0
                 hand_now = hand_to_world0
                 ep_t0 = tick_t0 = time.perf_counter()
                 while reason is None:
@@ -450,6 +528,8 @@ def main():
                     if need_gravity:  # tau_g(q) / k at the measured joints (MPCC gravity feed-forward)
                         ctx.gravity_offset = (arm.get_gravity_compensation_forces()[0].astype(float)
                                               / np.maximum(stiffness, 1e-6))[arm_ids]
+                    if need_tissue_ff:
+                        ctx.tissue_offset = tissue_feed_forward(ctx.q, hand_now, path, tracker)
                     cmd = controller.command(ctx)
                     if cmd.abort:
                         reason = f"aborted_{cmd.abort}"
@@ -469,6 +549,10 @@ def main():
                         vel[arm_ids] = cmd.qd
                     arm.set_dof_position_targets(tgt[None].astype(np.float32), row)
                     arm.set_dof_velocity_targets(vel[None].astype(np.float32), row)
+                    if tissue_factor > 0:  # the tissue pushes on the tip during this physics step
+                        force = tissue_force(tip, prev_tip, hand_now, path, tracker)
+                        apply_tip_force(force, tip)
+                        prev_tip = tip.copy()
                     SimulationManager.step(steps=1)
                     k += 1
                     q_all_now, qd_all, rot, tip, grip_q = read_state()
@@ -485,7 +569,8 @@ def main():
                         logger.step(k * dt, tracker, tip, tip_h, grip_q,
                                     (hand_now[:3, 3], matrix_to_quat_wxyz(hand_now[:3, :3])),
                                     q_all_now[arm_ids], qd_all[arm_ids], q_target, 1000 * (now - tick_t0),
-                                    tick_compute, tick_filter, "+".join(tick_flags), ctrl_progress)
+                                    tick_compute, tick_filter, "+".join(tick_flags), ctrl_progress,
+                                    float(np.linalg.norm(force)) if tissue_factor > 0 else None)
                         tick_t0, tick_compute, tick_flags, tick_filter = now, None, [], False
                         if tracker.done():
                             reason = "stroke_done"

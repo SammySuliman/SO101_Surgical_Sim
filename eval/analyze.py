@@ -8,7 +8,9 @@ Per run (results/eval/<group>/<name>.csv + _episodes.csv), it recomputes post ho
 * the exact-SDF depth (E4) of the tip and of the whole scalpel, with the hand-mesh signed distance MPCC
   uses (util/hand_signed_distance.py) and the scene geometry dumped by the runner
   (eval/geometry/scene_geometry.npz). Scalpel: the tip plus the 5 tool-mesh vertices lowest along the
-  local skin normal at each step (as SO101MPCC's depth rows), evaluated exactly.
+  local skin normal at each step (as SO101MPCC's depth rows), evaluated exactly. Runs whose "scalpel" column
+  is "ppo_standin_v1" (sim_runner --scalpel shared, the default since the integration branch) use the shared
+  scalpel of rl/so101_incision/scalpel_tissue.py at the stroke's blade mount instead of the scene mesh.
 Results are cached per run as <name>_post.csv (one row per logged step). Then it writes, under
 results/eval/summary/: episodes_all.csv, table_main.{md,csv}, table_ablation.{md,csv}, and figures.
 
@@ -62,6 +64,24 @@ def _init():
     _GEOM = {"tool": np.unique(g["tool_triangles_tip"].reshape(-1, 3), axis=0), "t2g": g["tip_to_gripper"][:3, :3]}
 
 
+_SHARED = {}
+
+
+def _tool(scalpel, shape, stroke):
+    """Scalpel points in the tip frame: the scene mesh, or the shared PPO stand-in at this stroke's mount."""
+    if not isinstance(scalpel, str) or scalpel in ("", "scene"):
+        return _GEOM["tool"]
+    key = (shape, stroke)
+    if key not in _SHARED:
+        sys.path.insert(0, str(REPO / "rl" / "so101_incision"))
+        import scalpel_tissue
+
+        if scalpel != scalpel_tissue.SCALPEL_NAME:
+            raise ValueError(f"unknown scalpel {scalpel!r} (this checkout has {scalpel_tissue.SCALPEL_NAME!r})")
+        _SHARED[key] = scalpel_tissue.scalpel_points_tip(load_strokes(shape)[stroke - 1].mount)[1:]
+    return _SHARED[key]
+
+
 def _path(shape, stroke, depth):
     key = (shape, stroke, depth)
     if key not in _PATHS:
@@ -92,9 +112,12 @@ def post_process(step_csv: str) -> str:
     if _FIELD is None:
         _init()
     d = pd.read_csv(step_csv)
+    if "scalpel" not in d.columns:  # logs from before the shared scalpel
+        d["scalpel"] = "scene"
     rows = []
     for (ep, shape, stroke, depth), g in d.groupby(["episode", "shape", "stroke", "depth_spec"], sort=False):
         path = _path(shape, int(stroke), depth)
+        tool = _tool(g["scalpel"].iloc[0], shape, int(stroke))
         tip_h = g[["tip_hx", "tip_hy", "tip_hz"]].to_numpy()
         idx = np.rint(g["progress"].to_numpy() * (len(path) - 1)).astype(int)
         contour = _segment_distance(tip_h, path, idx)
@@ -112,7 +135,7 @@ def post_process(step_csv: str) -> str:
                 continue
             r_hand = quat_wxyz_to_matrix(hand_q[i])
             r_tip = quat_wxyz_to_matrix(grip[i]) @ _GEOM["t2g"]
-            verts_h = ((tip_w[i] + _GEOM["tool"] @ r_tip.T) - hand_t[i]) @ r_hand
+            verts_h = ((tip_w[i] + tool @ r_tip.T) - hand_t[i]) @ r_hand
             low = np.argsort((verts_h - tip_h[i]) @ grad)[:5]
             sdf_body[i] = min(value, *(_FIELD(v) for v in verts_h[low]))
         rows.append(pd.DataFrame({"episode": g["episode"].to_numpy(), "time_s": g["time_s"].to_numpy(),

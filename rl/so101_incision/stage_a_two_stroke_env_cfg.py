@@ -29,6 +29,7 @@ from isaaclab_tasks.utils import PresetCfg
 
 from . import mdp_two_stroke as mdp
 from . import safety_two_stroke as safety
+from . import tissue_two_stroke as tissue
 from . import visuals_two_stroke as visuals
 from .actions_two_stroke import arm_action_cfg
 from .robot_cfg import robot_name, selected_robot_cfg
@@ -89,6 +90,7 @@ class EventCfg:
                                       params={"start_fraction_max": 0.0, "start_noise": True,
                                               "hold_gravity": robot_name() == "realistic"})
     draw: EventTerm | None = None  # play mode only: stand-in scalpel, path and reference (visuals_two_stroke.py)
+    tissue: EventTerm | None = None  # tissue tasks only: per-episode tissue factor (tissue_two_stroke.py)
 
 
 @configclass
@@ -132,6 +134,7 @@ class TerminationsCfg:
 class CurriculumCfg:
     # logging only: per-episode stroke fraction, completion, bevel and lag (Curriculum/episode_stats/*)
     episode_stats = CurrTerm(func=mdp.episode_stats)
+    tissue_ramp: CurrTerm | None = None  # tissue tasks only: fade the tissue force in (tissue_two_stroke.py)
 
 
 @configclass
@@ -294,6 +297,57 @@ class SO101IncisionStageBDeepEnvCfg(SO101IncisionStageBBandEnvCfg):
     def __post_init__(self):
         super().__post_init__()
         self.terminations.below_skin.params["depth"] = 0.0025  # training hard limit: 1 mm past the cap
+
+
+# --- stage C, tissue (*-Tissue-*): resistive force on the scalpel + whole-scalpel depth rule ----------------------
+# The shared tissue model (scalpel_tissue.py / tissue_params.json) acts on the tool tip at every physics substep,
+# exactly as in the evaluation runner, with a per-episode random tissue factor; the depth penalty covers the whole
+# scalpel (the shared stand-in: tip, blade, handle), the rule MPCC's depth rows use. Same observations and actions
+# as the band / deep tasks, so these fine-tune rl/checkpoints/v3_realistic/{band,deep}/model_*.pt (--checkpoint).
+# The target depth is already reached, so the lower_target curriculum holds it; the tissue fades in instead.
+
+TISSUE_RAMP_STEPS = 30_000  # ~1250 iterations
+
+
+def _tissue(cfg, band_mm):
+    cfg.actions.arm = tissue.tissue_action_cfg(cfg.actions.arm)
+    cfg.events.tissue = EventTerm(func=tissue.randomize_tissue, mode="reset")
+    cfg.curriculum.tissue_ramp = CurrTerm(func=tissue.tissue_ramp, params={"end_step": TISSUE_RAMP_STEPS})
+    final = -sum(band_mm) / 2
+    cfg.curriculum.lower_target.params.update(start_mm=final, end_mm=final)
+    cfg.rewards.depth = RewTerm(func=mdp.body_depth_over_cap, weight=-5.0, params={"cap": band_mm[1] / 1000})
+
+
+def _tissue_play(cfg):
+    # evaluation and play: the nominal tissue (factor 1), at full strength from the first step
+    cfg.events.tissue.params["fixed"] = float(os.environ.get("STAGE_A2_TISSUE_FACTOR", "1.0"))
+    cfg.curriculum.tissue_ramp.params["end_step"] = 0
+
+
+@configclass
+class SO101IncisionStageBBandTissueEnvCfg(SO101IncisionStageBBandEnvCfg):
+    """Depth A (0-0.0944 mm) with tissue resistance; fine-tunes the band model."""
+
+    def __post_init__(self):
+        super().__post_init__()
+        _tissue(self, BAND_MM)
+
+    def play_mode(self):
+        super().play_mode()
+        _tissue_play(self)
+
+
+@configclass
+class SO101IncisionStageBDeepTissueEnvCfg(SO101IncisionStageBDeepEnvCfg):
+    """Depth B (0.5-1.5 mm) with tissue resistance; fine-tunes the deep model."""
+
+    def __post_init__(self):
+        super().__post_init__()
+        _tissue(self, DEEP_BAND_MM)
+
+    def play_mode(self):
+        super().play_mode()
+        _tissue_play(self)
 
 
 # --- generalization (*-Gen-*): ~15 mm lookahead plus the travel heading ahead ------------------------------------

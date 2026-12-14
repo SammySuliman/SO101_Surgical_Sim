@@ -6,6 +6,9 @@ stages:
     .\rl\train_v3_realistic.ps1 -Stage B                       # 8000 it, 16 shapes, from A's last model
     .\rl\train_v3_realistic.ps1 -Stage Band                    # 5000 it, 41 shapes, from B's last model
     .\rl\train_v3_realistic.ps1 -Stage Deep                    # 5000 it, 41 shapes, from Band's last model
+    .\rl\train_v3_realistic.ps1 -Stage BandTissue              # stage C: 3000 it, 41 shapes, tissue force, from
+                                                               #   rl\checkpoints\v3_realistic\band\model_13198.pt
+    .\rl\train_v3_realistic.ps1 -Stage DeepTissue              # stage C: 3000 it, from ...\deep\model_18197.pt
 
 Run hygiene (P2): Isaac Lab 3.0's `isaaclab train` has no --resume / --load_run; a stage continues from the
 explicit checkpoint file given with --checkpoint (actor, critic, observation normalizers, iteration counter
@@ -16,7 +19,7 @@ results/ppo_training/chain.csv. -Iterations overrides the stage's iteration coun
 -From starts from another checkpoint file.
 #>
 param(
-    [Parameter(Mandatory = $true)][ValidateSet("A", "B", "Band", "Deep")][string]$Stage,
+    [Parameter(Mandatory = $true)][ValidateSet("A", "B", "Band", "Deep", "BandTissue", "DeepTissue")][string]$Stage,
     [int]$Iterations = 0,
     [string]$From = "",
     [int]$Seed = 42,
@@ -29,8 +32,13 @@ $experiment = "so101_incision_v3_realistic"
 $logRoot = Join-Path $IsaacLab "logs\rsl_rl\$experiment"
 
 $tasks = @{ A = "IsaacContrib-Incision-StageA-TwoStroke-SO101"; B = "IsaacContrib-Incision-StageB-SO101";
-            Band = "IsaacContrib-Incision-StageB-Band-SO101"; Deep = "IsaacContrib-Incision-StageB-Deep-SO101" }
-$defaultIterations = @{ A = 8000; B = 8000; Band = 5000; Deep = 5000 }
+            Band = "IsaacContrib-Incision-StageB-Band-SO101"; Deep = "IsaacContrib-Incision-StageB-Deep-SO101";
+            BandTissue = "IsaacContrib-Incision-StageB-Band-Tissue-SO101";
+            DeepTissue = "IsaacContrib-Incision-StageB-Deep-Tissue-SO101" }
+$defaultIterations = @{ A = 8000; B = 8000; Band = 5000; Deep = 5000; BandTissue = 3000; DeepTissue = 3000 }
+# stage C starts from the committed v3 models (the tissue fades in over the first ~1250 iterations)
+$committed = @{ BandTissue = "rl\checkpoints\v3_realistic\band\model_13198.pt";
+                DeepTissue = "rl\checkpoints\v3_realistic\deep\model_18197.pt" }
 $previous = @{ B = "A"; Band = "B"; Deep = "Band" }
 
 # P3/P4: 16 shapes (the training contour + 15 hand-made variants); P5/P6: all 41 (+ the 25 random r*.npz).
@@ -58,6 +66,7 @@ $args_ = @("train", "--rl_library", "rsl_rl", "--task", $tasks[$Stage], "--num_e
            "--experiment_name", $experiment, "--run_name", $Stage, "--seed", "$Seed")
 $start = ""
 if ($From) { $start = (Resolve-Path $From).Path }
+elseif ($committed.ContainsKey($Stage)) { $start = (Resolve-Path (Join-Path $repo $committed[$Stage])).Path }
 elseif ($previous.ContainsKey($Stage)) { $start = Get-LastCheckpoint $previous[$Stage] }
 if ($start) { $args_ += @("--checkpoint", $start) }
 $args_ += "physics=isaacsim_physx"
@@ -67,7 +76,7 @@ $env:STAGE_A2_PATH = $paths -join ","
 $env:STAGE_A2_ROBOT = "realistic"
 $env:STAGE_A2_ACTION = "target"
 foreach ($v in "STAGE_A2_ACTION_SCALE", "STAGE_A2_DEBUG", "STAGE_A2_CSV", "STAGE_A2_EVAL", "STAGE_A2_SAFETY",
-               "STAGE_A2_START_NOISE") { Remove-Item "Env:$v" -ErrorAction SilentlyContinue }
+               "STAGE_A2_START_NOISE", "STAGE_A2_TISSUE_PARAMS", "STAGE_A2_TISSUE_FACTOR") { Remove-Item "Env:$v" -ErrorAction SilentlyContinue }
 
 $out = Join-Path $repo "results\ppo_training"
 New-Item -ItemType Directory -Force $out | Out-Null

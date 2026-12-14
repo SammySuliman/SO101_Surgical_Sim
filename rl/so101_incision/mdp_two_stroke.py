@@ -413,6 +413,48 @@ def depth_over_cap(env, cap: float) -> torch.Tensor:
     return (1000 * (-st.height - cap)).clamp(min=0.0)
 
 
+def _tool_points(st, device):
+    """Per-stroke scalpel sample points relative to the tool tip, in the gripper frame (S, P, 3): the shared
+    scalpel model (scalpel_tissue.py) at each stroke's mounting angle. Row 0 is the tip."""
+    if not hasattr(st, "tool_rel"):
+        from .scalpel_tissue import scalpel_points_tip
+
+        mounts = torch.atan2(st.edge_axes[:, 1], st.edge_axes[:, 0]).tolist()
+        st.tool_rel = torch.tensor(np.stack([scalpel_points_tip(m) for m in mounts]), dtype=torch.float32,
+                                   device=device)
+        st.ep_body_depth_max = torch.zeros(st.idx.shape[0], device=device)
+        st.body_step = -1
+    return st.tool_rel
+
+
+def body_height(env) -> torch.Tensor:
+    """Height of the LOWEST point of the whole scalpel (tip, blade, handle) above the skin's tangent plane at
+    the nearest path point [m]; negative = in the skin. The same scalpel and the same rule as MPCC's depth
+    rows and the evaluation's body depth (tangent plane here, exact mesh distance there)."""
+    st = _update(env)
+    rel = _tool_points(st, env.device)
+    if st.body_step == env.common_step_counter:
+        return st.body_h
+    tip, quat = tip_pose(env)
+    pts = rel[st.stroke]  # (E, P, 3)
+    n_pts = pts.shape[1]
+    world = tip[:, None] + quat_apply(quat[:, None].expand(-1, n_pts, -1).reshape(-1, 4),
+                                      pts.reshape(-1, 3)).reshape(-1, n_pts, 3)
+    surf = st.surface[st.stroke, st.idx]
+    normal = st.normal[st.stroke, st.idx]
+    st.body_h = ((world - surf[:, None]) * normal[:, None]).sum(-1).min(dim=1).values
+    near = st.dist <= 0.003
+    st.ep_body_depth_max = torch.where(near, torch.maximum(st.ep_body_depth_max, -1000 * st.body_h),
+                                       st.ep_body_depth_max)
+    st.body_step = env.common_step_counter
+    return st.body_h
+
+
+def body_depth_over_cap(env, cap: float) -> torch.Tensor:
+    """depth_over_cap for the whole scalpel: mm by which its deepest point is past ``cap`` (0 within)."""
+    return (1000 * (-body_height(env) - cap)).clamp(min=0.0)
+
+
 def lower_target(env, env_ids, start_mm: float = 2.0, end_mm: float = 0.0, start_step: int = 0,
                  end_step: int = 100_000, band_low_mm: float = 0.0, band_high_mm: float = 1000 * DEPTH_CAP) -> dict:
     """Stage B curriculum: lower the target from ``start_mm`` to ``end_mm`` above the skin (negative = into
@@ -551,7 +593,14 @@ def episode_stats(env, env_ids) -> dict:
     last = st.stroke_last[st.stroke[env_ids]]
     frac = (st.idx[env_ids] - st.start_idx[env_ids]).float() / last.float()
     steps = st.ep_steps[env_ids].clamp(min=1)
-    return {
+    out = {}
+    if hasattr(st, "ep_force_sum"):  # tissue tasks (tissue_two_stroke.py)
+        out["tissue_force_mean_N"] = (st.ep_force_sum[env_ids] / st.ep_force_n[env_ids].clamp(min=1)).mean().item()
+        out["tissue_force_max_N"] = st.ep_force_max[env_ids].mean().item()
+    if hasattr(st, "ep_body_depth_max"):  # whole-scalpel depth (body_depth_over_cap)
+        out["max_body_depth_mm"] = st.ep_body_depth_max[env_ids].mean().item()
+        st.ep_body_depth_max[env_ids] = 0.0
+    return out | {
         "stroke_fraction": frac.mean().item(),
         "stroke_complete": (st.idx[env_ids] >= last - 2).float().mean().item(),
         "mean_abs_bevel_deg": (st.ep_bevel_sum[env_ids] / steps).mean().item(),

@@ -34,10 +34,9 @@ from isaaclab.utils.math import quat_apply, quat_from_matrix
 
 from . import mdp_two_stroke as mdp
 
-TIP_TO_HANDLE_TOP = 0.1498 - 0.043  # handle starts 43 mm below the gripper origin, as in the scene
-HANDLE_WIDTH, HANDLE_THICK = 0.008, 0.0025
-BLADE_LEN, BLADE_HALF_WIDTH, BLADE_THICK = 0.010, 0.003, 0.0005
-HANDLE_LEN = TIP_TO_HANDLE_TOP - BLADE_LEN
+# the scalpel's dimensions come from the shared model (also used by MPCC, the eval runner and the depth terms)
+from .scalpel_tissue import (BLADE_HALF_WIDTH, BLADE_LEN, BLADE_THICK, HANDLE_LEN, HANDLE_THICK,  # noqa: E402
+                             HANDLE_WIDTH, TIP_TO_HANDLE_TOP)
 EDGE_LEN = math.hypot(BLADE_LEN, BLADE_HALF_WIDTH)
 PATH_STRIDE = 4  # draw every 4th path point (~0.7 mm apart)
 

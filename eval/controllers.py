@@ -128,6 +128,8 @@ class MPCCController:
         q_cmd = self.nominal + self.correction
         if self.gravity == "ff":
             q_cmd = q_cmd + ctx.gravity_offset
+        if getattr(ctx, "tissue_offset", None) is not None:  # tissue feed-forward -J^T F / k (sim_runner.py)
+            q_cmd = q_cmd + ctx.tissue_offset
         if self.kd is not None:
             q_cmd = q_cmd + self.kd * (velocity - ctx.qd)
         return Command(q_cmd, velocity, compute_ms, "+".join(flags), ctrl_progress=progress)

@@ -163,6 +163,25 @@ from 0.047 mm to 1.0 mm into the skin over the first 30k steps. Band reward 0.5-
 -5 per mm beyond the 1.5 mm cap, episodes end in training at 2.5 mm deep. With `STAGE_A2_SAFETY=1` the
 filter keeps the predicted depth under 1.25 mm.
 
+## Stage C: tissue force and the shared scalpel (`IsaacContrib-Incision-StageB-Band-Tissue-SO101`, `-StageB-Deep-Tissue-`)
+
+The band and deep tasks, with the same tissue resistance and scalpel the MPCC evaluation uses (see
+`docs/EVALUATION.md`, "Shared scalpel and tissue force"; the model is in `scalpel_tissue.py` and
+`tissue_params.json`). In every physics substep the action adds the tissue force at the tip to the gripper
+(`tissue_two_stroke.py`, via Isaac Lab's instantaneous wrench composer). A reset event draws a tissue factor
+in [0.5, 1.5] for each episode. A curriculum term fades the force in over the first 30k steps. The depth
+penalty now applies to the deepest point of the whole scalpel (`body_depth_over_cap`), not just the tip, as
+in the MPCC metrics. Episode stats add `tissue_force_mean_N`, `tissue_force_max_N` and `max_body_depth_mm`.
+
+```powershell
+# re-copy the package first (new files: scalpel_tissue.py, tissue_two_stroke.py, tissue_params.json)
+.\rl\train_v3_realistic.ps1 -Stage BandTissue   # 3000 it, from rl\checkpoints\v3_realistic\band\model_13198.pt
+.\rl\train_v3_realistic.ps1 -Stage DeepTissue   # 3000 it, from rl\checkpoints\v3_realistic\deep\model_18197.pt
+```
+
+During play the tissue factor is fixed (`STAGE_A2_TISSUE_FACTOR`, default 1.0) and fully on from the first step.
+The observation is unchanged (53 numbers), so the exported policy runs in `eval/sim_runner.py` as before.
+
 ## Generalization tasks (`IsaacContrib-Incision-StageA-Gen-SO101`, `-StageB-Gen-`, `-StageB-Band-Gen-`)
 
 The same tasks with a longer view of the path: lookahead points up to 85 indices (~15 mm) ahead instead
