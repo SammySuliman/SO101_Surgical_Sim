@@ -123,6 +123,10 @@ def _evaluate(env, st):
     st.eval_in_cap += int((depth <= 1000 * st.band_high).sum())
     st.eval_in_band += int(((depth >= 1000 * st.band_low) & (depth <= 1000 * st.band_high)).sum())
     st.eval_err_sq += float(((1000 * st.dist) ** 2).sum())
+    if hasattr(st, "tissue_force"):  # tissue tasks: force on the tip at the last physics substep
+        f = st.tissue_force.norm(dim=-1)
+        st.eval_force_sum = getattr(st, "eval_force_sum", 0.0) + f.sum().item()
+        st.eval_force_max = max(getattr(st, "eval_force_max", 0.0), f.max().item())
     ended = env.reset_buf.bool()
     if ended.any():
         tm = env.termination_manager
@@ -145,7 +149,9 @@ def _evaluate(env, st):
               f"{1000 * st.band_high:.4f} mm band {100 * st.eval_in_band / max(1, st.eval_steps):.1f}% "
               f"(target {1000 * st.lift:+.4f} mm above skin)"
               + (f"; safety filter changed {100 * st.safety_hits / max(1, st.safety_steps):.1f}% of actions "
-                 f"({st.safety_ms / max(1, st.safety_steps / env.num_envs):.2f} ms/step)" if hasattr(st, "safety_hits") else ""),
+                 f"({st.safety_ms / max(1, st.safety_steps / env.num_envs):.2f} ms/step)" if hasattr(st, "safety_hits") else "")
+              + (f"; tissue force mean {st.eval_force_sum / max(1, st.eval_steps):.3f} N, max {st.eval_force_max:.3f} N"
+                 if hasattr(st, "eval_force_sum") else ""),
               flush=True)
 
 

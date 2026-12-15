@@ -8,6 +8,8 @@ control steps, and with the evaluation switches as arguments instead of environm
         --checkpoint <run>/model_4999.pt --num_envs 64 --steps 3000 --start-noise 0 [--safety] \
         --path rl/stage_a_path.npz --csv results/p8_isaaclab/band_s1.csv physics=isaacsim_physx
 
+--task BandTissue / DeepTissue add the shared tissue force (--tissue-factor, default 1.0, fully on from step 0).
+
 Writes the STAGE_A2_CSV step and episode files (rl/summarize_eval.py reads them) and copies the exported
 policy to --export (optional). Only stroke completion or the 20 s time-out ends an episode (STAGE_A2_EVAL=1).
 """
@@ -27,7 +29,9 @@ from isaaclab.app import add_launcher_args, launch_simulation
 
 ROOT = Path(__file__).resolve().parents[2]
 TASKS = {"A": "IsaacContrib-Incision-StageA-TwoStroke-SO101", "B": "IsaacContrib-Incision-StageB-SO101",
-         "Band": "IsaacContrib-Incision-StageB-Band-SO101", "Deep": "IsaacContrib-Incision-StageB-Deep-SO101"}
+         "Band": "IsaacContrib-Incision-StageB-Band-SO101", "Deep": "IsaacContrib-Incision-StageB-Deep-SO101",
+         "BandTissue": "IsaacContrib-Incision-StageB-Band-Tissue-SO101",
+         "DeepTissue": "IsaacContrib-Incision-StageB-Deep-Tissue-SO101"}
 
 
 def main():
@@ -38,6 +42,8 @@ def main():
     parser.add_argument("--steps", type=int, default=3000, help="control steps (50 Hz) to run")
     parser.add_argument("--start-noise", choices=("0", "1"), default="0")
     parser.add_argument("--safety", action="store_true")
+    parser.add_argument("--tissue-factor", type=float, default=1.0,
+                        help="*Tissue tasks: tissue strength multiplier, fully on from the first step (0 = no force)")
     parser.add_argument("--path", default=str(ROOT / "rl" / "stage_a_path.npz"))
     parser.add_argument("--csv", required=True)
     parser.add_argument("--export", default=None, help="copy exported/policy.pt (+ .onnx) to this folder")
@@ -50,7 +56,8 @@ def main():
     sys.argv = [sys.argv[0]] + hydra_args
     os.environ.update(STAGE_A2_PATH=str(Path(args.path).resolve()), STAGE_A2_EVAL="1",
                       STAGE_A2_START_NOISE=args.start_noise, STAGE_A2_SAFETY="1" if args.safety else "0",
-                      STAGE_A2_CSV=str(Path(args.csv).resolve()), STAGE_A2_ROBOT=os.environ.get("STAGE_A2_ROBOT", "realistic"))
+                      STAGE_A2_CSV=str(Path(args.csv).resolve()), STAGE_A2_ROBOT=os.environ.get("STAGE_A2_ROBOT", "realistic"),
+                      STAGE_A2_TISSUE_FACTOR=str(args.tissue_factor))
     Path(args.csv).parent.mkdir(parents=True, exist_ok=True)
 
     import isaaclab_tasks  # noqa: F401
