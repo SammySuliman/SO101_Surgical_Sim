@@ -72,15 +72,26 @@ def main():
     args.device = env_cfg.sim.device
 
     with launch_simulation(env_cfg, args), contextlib.ExitStack() as cleanup:
-        from isaaclab_rl.rsl_rl import (RslRlVecEnvWrapper, check_rsl_rl_version, create_rsl_rl_runner,
-                                        handle_deprecated_rsl_rl_cfg)
+        try:  # Isaac Lab 3.1: the play command's runner helpers live in isaaclab_rl.entrypoints
+            from isaaclab_rl.entrypoints.backends.runner_rsl_rl import (configure_rsl_rl_env_cfg,
+                                                                        create_rsl_rl_runner, wrap_rsl_rl_env)
 
-        agent_cfg = handle_deprecated_rsl_rl_cfg(agent_cfg, check_rsl_rl_version())  # as the play command does
-        env = gym.make(task, cfg=env_cfg)
-        cleanup.callback(env.close)
-        env = RslRlVecEnvWrapper(env, clip_actions=agent_cfg.clip_actions)
-        runner = create_rsl_rl_runner(env, agent_cfg)
-        runner.load(args.checkpoint)
+            configure_rsl_rl_env_cfg(env_cfg, agent_cfg, inference=True)
+            env = gym.make(task, cfg=env_cfg)
+            cleanup.callback(env.close)
+            env = wrap_rsl_rl_env(env, agent_cfg)
+            runner = create_rsl_rl_runner(env, agent_cfg, inference=True)
+            runner.load(args.checkpoint, map_location=agent_cfg.device)
+        except ImportError:  # Isaac Lab 3.0
+            from isaaclab_rl.rsl_rl import (RslRlVecEnvWrapper, check_rsl_rl_version, create_rsl_rl_runner,
+                                            handle_deprecated_rsl_rl_cfg)
+
+            agent_cfg = handle_deprecated_rsl_rl_cfg(agent_cfg, check_rsl_rl_version())  # as the play command does
+            env = gym.make(task, cfg=env_cfg)
+            cleanup.callback(env.close)
+            env = RslRlVecEnvWrapper(env, clip_actions=agent_cfg.clip_actions)
+            runner = create_rsl_rl_runner(env, agent_cfg)
+            runner.load(args.checkpoint)
         policy = runner.get_inference_policy(device=env.unwrapped.device)
         export_dir = os.path.join(os.path.dirname(os.path.abspath(args.checkpoint)), "exported")
         runner.export_policy_to_jit(path=export_dir, filename="policy.pt")
