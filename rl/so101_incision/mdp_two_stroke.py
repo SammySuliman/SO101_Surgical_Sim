@@ -512,7 +512,8 @@ STEP_COLUMNS = ["time_s", "env", "episode", "path", "progress", "ref_progress", 
 EPISODE_COLUMNS = ["env", "episode", "path", "completed", "end_reason", "duration_s", "progress",
                    "rms_tracking_error_mm", "max_tracking_error_mm", "max_depth_mm", "pct_steps_within_cap",
                    "pct_steps_in_band", "mean_abs_bevel_deg", "max_abs_bevel_deg", "target_height_mm",
-                   "band_low_mm", "band_high_mm"]
+                   "band_low_mm", "band_high_mm", "tissue_factor", "tissue_force_mean_n", "tissue_force_max_n",
+                   "max_body_depth_mm"]  # the last four: tissue tasks only (empty otherwise)
 
 
 def _csv_writers(st):
@@ -564,6 +565,13 @@ def _log_episodes(env, st, env_ids):
         st.ep_bevel_sum[env_ids] / steps, st.ep_bevel_max[env_ids],
     ], dim=1).cpu().numpy()
     ids, strokes, ep = env_ids.cpu().numpy(), st.stroke[env_ids].cpu().numpy(), st.ep_id[env_ids].cpu().numpy()
+    extra = [[""] * len(ids) for _ in range(4)]
+    if hasattr(st, "ep_force_sum"):
+        extra[0] = [f"{v:.3f}" for v in (st.tissue_scale[env_ids] * st.tissue_gain).tolist()]
+        extra[1] = [f"{v:.4f}" for v in (st.ep_force_sum[env_ids] / st.ep_force_n[env_ids].clamp(min=1)).tolist()]
+        extra[2] = [f"{v:.4f}" for v in st.ep_force_max[env_ids].tolist()]
+    if hasattr(st, "ep_body_depth_max"):
+        extra[3] = [f"{v:.4f}" for v in st.ep_body_depth_max[env_ids].tolist()]
     for i, e in enumerate(ids):
         if st.ep_steps[e] == 0:  # the start-up reset: no episode yet
             continue
@@ -572,7 +580,7 @@ def _log_episodes(env, st, env_ids):
         eps.writerow([int(e), int(ep[i]), st.stroke_names[strokes[i]], int("stroke_done" in why), why,
                       f"{dur:.2f}", f"{prog:.4f}", f"{rms:.4f}", f"{emax:.4f}", f"{dmax:.4f}", f"{pct:.1f}",
                       f"{pband:.1f}", f"{bmean:.2f}", f"{bmax:.2f}", f"{1000 * st.lift:.4f}",
-                      f"{1000 * st.band_low:.4f}", f"{1000 * st.band_high:.4f}"])
+                      f"{1000 * st.band_low:.4f}", f"{1000 * st.band_high:.4f}", *(col[i] for col in extra)])
     for f in st.csv_files:
         f.flush()
 
