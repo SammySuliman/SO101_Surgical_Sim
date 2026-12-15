@@ -32,6 +32,7 @@ def _state_tissue(st, env):
         st.tissue_force = torch.zeros(env.num_envs, 3, device=env.device)
         st.prev_tip = torch.zeros(env.num_envs, 3, device=env.device)
         st.prev_ok = torch.zeros(env.num_envs, dtype=torch.bool, device=env.device)
+        st.vel_f = torch.zeros(env.num_envs, 3, device=env.device)  # filtered tip velocity (filter_velocity)
         st.ep_force_sum = torch.zeros(env.num_envs, device=env.device)  # sum of |F| over physics substeps [N]
         st.ep_force_n = torch.zeros(env.num_envs, device=env.device)
         st.ep_force_max = torch.zeros(env.num_envs, device=env.device)
@@ -51,6 +52,7 @@ def randomize_tissue(env, env_ids: torch.Tensor, fixed: float | None = None):
     else:
         st.tissue_scale[env_ids] = lo + (hi - lo) * torch.rand(n, device=env.device)
     st.prev_ok[env_ids] = False  # the tip jumped to the start pose: no velocity until the next substep
+    st.vel_f[env_ids] = 0.0
     st.ep_force_sum[env_ids] = 0.0
     st.ep_force_n[env_ids] = 0.0
     st.ep_force_max[env_ids] = 0.0
@@ -60,12 +62,14 @@ def tip_force(env):
     """The tissue force on each env's tool tip now (E, 3) and the tip (E, 3), world frame.
 
     The tip velocity is the finite difference of the tip position over one physics step (zero on the first
-    substep of an episode), exactly as the evaluation runner computes it."""
+    substep of an episode), low-pass filtered (scalpel_tissue.filter_velocity), exactly as the evaluation
+    runner computes it."""
     st = _state_tissue(mdp._st(env), env)
     data = env.scene["robot"].data
     b = st.body
     tip = _t(data.body_link_pos_w)[:, b] + mdp.quat_apply(_t(data.body_link_quat_w)[:, b], st.offset)
-    vel = torch.where(st.prev_ok[:, None], (tip - st.prev_tip) / env.physics_dt, torch.zeros_like(tip))
+    raw = torch.where(st.prev_ok[:, None], (tip - st.prev_tip) / env.physics_dt, torch.zeros_like(tip))
+    vel = st.vel_f = tissue.filter_velocity(st.vel_f, raw, env.physics_dt, st.tissue_params)
     st.prev_tip, st.prev_ok = tip.clone(), torch.ones_like(st.prev_ok)
     normal = st.normal[st.stroke, st.idx]
     height = ((tip - env.scene.env_origins - st.surface[st.stroke, st.idx]) * normal).sum(-1)

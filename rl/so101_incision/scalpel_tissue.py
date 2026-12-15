@@ -152,6 +152,10 @@ class TissueParams:
     # 0.02-0.04 kg (URDF), so an unbounded c*v term overshoots every step and grows (seen in Isaac Lab:
     # 24.6 N spikes, 53 mm RMS error). Capped, the force stays bounded and matches the model at cutting speed.
     v_sat_m_s: float = 0.005
+    # The tip velocity the force sees is low-pass filtered (time constant vel_filter_s, filter_velocity below).
+    # With the raw one-step velocity, the drag direction flips whenever the light tip wobbles back, which
+    # shoves it the other way next step: a ~50 Hz buzz (MPCC: median tip speed 40 mm/s on a 3 mm/s cut).
+    vel_filter_s: float = 0.1
     engage_dist_m: float = 0.003  # the force acts only within this distance of the path (tangent-plane depth)
     randomize: tuple = (0.5, 1.5)  # training: per-episode factor on all four coefficients
     note: str = ""
@@ -174,6 +178,14 @@ def load_params(path: str | os.PathLike | None = None) -> TissueParams:
     if "randomize" in data:
         data["randomize"] = tuple(data["randomize"])
     return TissueParams(**{k: v for k, v in data.items() if k in known})
+
+
+def filter_velocity(vel_filtered, vel_raw, dt: float, p: TissueParams):
+    """One step of the tip-velocity low-pass filter (NumPy arrays or torch tensors): every caller keeps
+    ``vel_filtered`` per episode, starts it at zero and passes the result to tissue_force_*."""
+    if p.vel_filter_s <= 0:
+        return vel_raw
+    return vel_filtered + min(1.0, dt / p.vel_filter_s) * (vel_raw - vel_filtered)
 
 
 def tissue_force_np(height, dist, normal, tip_vel, p: TissueParams, scale=1.0) -> np.ndarray:

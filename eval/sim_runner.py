@@ -396,16 +396,20 @@ def main():
     pos_buf = np.zeros((1, n_links, 3), dtype=np.float32)
     k_arm = np.maximum(stiffness[arm_ids], 1e-6)
 
+    vel_f = np.zeros(3)  # filtered tip velocity for the tissue force (scalpel_tissue.filter_velocity)
+
     def tissue_force(tip, prev_tip, hand_now, path, tracker):
         """The shared tissue force on the tool tip (world) for the state after the last physics step: the
         tracker's nearest path point (last 20 ms tick), the tip's height above that point's tangent plane and
-        the tip velocity over the last physics step, as tissue_two_stroke.py computes it in training."""
+        the tip velocity over the last physics step (low-pass filtered), as tissue_two_stroke.py computes it in
+        training."""
+        nonlocal vel_f
         rot = hand_now[:3, :3]
         n_w = rot @ path.normal[tracker.idx]
         surf_w = rot @ path.surface[tracker.idx] + hand_now[:3, 3]
         height = float((tip - surf_w) @ n_w)
-        return scalpel_tissue.tissue_force_np(height, tracker.dist, n_w, (tip - prev_tip) / dt, tissue_params,
-                                              tissue_factor)
+        vel_f = scalpel_tissue.filter_velocity(vel_f, (tip - prev_tip) / dt, dt, tissue_params)
+        return scalpel_tissue.tissue_force_np(height, tracker.dist, n_w, vel_f, tissue_params, tissue_factor)
 
     def apply_tip_force(force, tip):
         force_buf[0, gripper_link], pos_buf[0, gripper_link] = force, tip
@@ -503,6 +507,7 @@ def main():
                 tracker.reset()
                 q_all_now, qd_all, rot, tip, grip_q = read_state()
                 prev_tip, force = tip.copy(), np.zeros(3)  # no tip velocity before the first episode step
+                vel_f = np.zeros(3)
                 tracker.update(tip, rot, hand_to_world0)
                 if args.controller == "mpcc":
                     # nominal = the start joints, so the first command equals the hold target (no step)

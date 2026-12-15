@@ -77,7 +77,7 @@ Both methods now use the same scalpel and the same tissue resistance, from one f
   F = (k·d + c_n·min(max(−v·n, 0), v_sat))·n − (μ·d + c_t·min(|v_s|, v_sat))·v_s/√(|v_s|² + v_eps²),
   where d is the depth below the tangent plane at the tracker's nearest path point, n is the outward skin normal,
   v is the tip velocity (finite difference over one 10 ms physics step, the same in both simulators) and v_s is its
-  tangential part, and v_sat = 5 mm/s caps the speed terms (without the cap the force goes unstable: the tip's effective mass is only 0.02–0.04 kg and the force lags one 10 ms step). This is a spring that pushes the blade out, plus drag against the cutting direction that grows
+  tangential part (v is low-pass filtered over 0.1 s: with the raw one-step velocity the drag direction flips with every wobble of the light tip and drives a ~50 Hz buzz), and v_sat = 5 mm/s caps the speed terms (without the cap the force goes unstable: the tip's effective mass is only 0.02–0.04 kg and the force lags one 10 ms step). This is a spring that pushes the blade out, plus drag against the cutting direction that grows
   with depth and speed. **The values are placeholders** (k = 200 N/m, c_n = 5 N·s/m, μ = 300 N/m, c_t = 20 N·s/m):
   about 0.1 N at Depth A and 0.4 N at Depth B. The SO-101 tip gives way by 2.5–4.6 mm/N along the normal, so
   realistic skin forces (several N) would need a stiffer arm. Replace the values once you have measured ones; both
