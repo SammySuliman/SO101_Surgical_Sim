@@ -42,6 +42,8 @@ def _state_tissue(st, env):
 def randomize_tissue(env, env_ids: torch.Tensor, fixed: float | None = None):
     """Reset event: draw each env's tissue factor in the params' ``randomize`` range (``fixed``: use it)."""
     st = _state_tissue(mdp._st(env), env)
+    if env_ids is None or isinstance(env_ids, slice):  # Isaac Lab passes slice(None) for "all envs" at startup
+        env_ids = torch.arange(env.num_envs, device=env.device)
     lo, hi = st.tissue_params.randomize
     n = len(env_ids)
     if fixed is not None:
