@@ -1,11 +1,15 @@
 {
-  "_comment": "PLACEHOLDER tissue values (not from measurements), sized so the compliant SO-101 can still cut: the arm's tip gives 2.5-4.6 mm per N along the skin normal and ~0.9 mm per N along the path. At the targets: Depth A (0.047 mm) push 0.009 N, drag 0.014 N + 0.06 N viscous at 3 mm/s; Depth B (1.0 mm) push 0.2 N, drag 0.3 N + 0.06 N. Replace with literature values when the team has them. Read by rl/so101_incision/scalpel_tissue.py for PPO training, the eval runner and MPCC.",
+  "_comment": "PLACEHOLDER tissue values (not from measurements), sized so the compliant SO-101 can still cut: the arm's tip gives 2.5-4.6 mm per N along the skin normal and ~0.9 mm per N along the path. At the targets: Depth A (0.047 mm) push 0.009 N, drag 0.014 N + 0.06 N viscous at 3 mm/s; Depth B (1.0 mm) push 0.2 N, drag 0.3 N + 0.06 N. Replace with literature values when the team has them. Read by rl/so101_incision/scalpel_tissue.py for PPO training, the eval runner and MPCC. v2: the speed terms use min(speed, v_sat_m_s) (stability: see scalpel_tissue.py).",
   "stiffness_n_per_m": 200.0,
   "damping_n_s_per_m": 5.0,
   "drag_n_per_m": 300.0,
   "viscous_n_s_per_m": 20.0,
   "v_eps_m_s": 0.0001,
+  "v_sat_m_s": 0.005,
   "engage_dist_m": 0.003,
-  "randomize": [0.5, 1.5],
-  "note": "placeholder v1"
+  "randomize": [
+    0.5,
+    1.5
+  ],
+  "note": "placeholder v2"
 }

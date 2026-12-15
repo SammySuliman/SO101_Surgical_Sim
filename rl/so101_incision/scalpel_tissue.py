@@ -147,6 +147,11 @@ class TissueParams:
     drag_n_per_m: float = 300.0  # cutting drag along the skin per metre of depth (0.3 N per mm)
     viscous_n_s_per_m: float = 20.0  # cutting drag per m/s of speed along the skin
     v_eps_m_s: float = 1e-4  # smooths the drag direction near zero speed
+    # Speeds above v_sat count as v_sat in the two speed terms. Both simulators compute the force from the
+    # previous physics step's velocity and hold it for the 10 ms step; the SO-101 tip's effective mass is only
+    # 0.02-0.04 kg (URDF), so an unbounded c*v term overshoots every step and grows (seen in Isaac Lab:
+    # 24.6 N spikes, 53 mm RMS error). Capped, the force stays bounded and matches the model at cutting speed.
+    v_sat_m_s: float = 0.005
     engage_dist_m: float = 0.003  # the force acts only within this distance of the path (tangent-plane depth)
     randomize: tuple = (0.5, 1.5)  # training: per-episode factor on all four coefficients
     note: str = ""
@@ -182,10 +187,11 @@ def tissue_force_np(height, dist, normal, tip_vel, p: TissueParams, scale=1.0) -
     depth = np.maximum(-height, 0.0)
     active = ((depth > 0) & (dist <= p.engage_dist_m)).astype(float)
     vn = (v * n).sum(-1)
-    push = p.stiffness_n_per_m * depth + p.damping_n_s_per_m * np.maximum(-vn, 0.0)
+    push = p.stiffness_n_per_m * depth + p.damping_n_s_per_m * np.clip(-vn, 0.0, p.v_sat_m_s)
     vs = v - vn[..., None] * n
     speed = np.sqrt((vs * vs).sum(-1))
-    drag = (p.drag_n_per_m * depth + p.viscous_n_s_per_m * speed) / np.sqrt(speed ** 2 + p.v_eps_m_s ** 2)
+    drag = (p.drag_n_per_m * depth + p.viscous_n_s_per_m * np.minimum(speed, p.v_sat_m_s)) \
+        / np.sqrt(speed ** 2 + p.v_eps_m_s ** 2)
     return (active * scale)[..., None] * (push[..., None] * n - drag[..., None] * vs)
 
 
@@ -196,10 +202,11 @@ def tissue_force_torch(height, dist, normal, tip_vel, p: TissueParams, scale=1.0
     depth = (-height).clamp(min=0.0)
     active = ((depth > 0) & (dist <= p.engage_dist_m)).to(height.dtype)
     vn = (tip_vel * normal).sum(-1)
-    push = p.stiffness_n_per_m * depth + p.damping_n_s_per_m * (-vn).clamp(min=0.0)
+    push = p.stiffness_n_per_m * depth + p.damping_n_s_per_m * (-vn).clamp(min=0.0, max=p.v_sat_m_s)
     vs = tip_vel - vn[..., None] * normal
     speed = torch.sqrt((vs * vs).sum(-1))
-    drag = (p.drag_n_per_m * depth + p.viscous_n_s_per_m * speed) / torch.sqrt(speed ** 2 + p.v_eps_m_s ** 2)
+    drag = (p.drag_n_per_m * depth + p.viscous_n_s_per_m * speed.clamp(max=p.v_sat_m_s)) \
+        / torch.sqrt(speed ** 2 + p.v_eps_m_s ** 2)
     return (active * scale)[..., None] * (push[..., None] * normal - drag[..., None] * vs)
 
 
