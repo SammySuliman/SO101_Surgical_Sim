@@ -99,12 +99,13 @@ class StrokePath:
         return f"{self.shape}/{self.stroke + 1}"
 
 
-def load_strokes(shape: str) -> list[StrokePath]:
-    data = np.load(shape_file(shape))
+def load_strokes(shape: str, path_file: Path | None = None) -> list[StrokePath]:
+    with np.load(path_file if path_file is not None else shape_file(shape)) as archive:
+        data = {key: archive[key] for key in archive.files}
     m = np.asarray(data["hand_to_world"], dtype=float)
     rot, origin = m[:3, :3], m[:3, 3]
     limits = {}
-    if "placement_json" in data.files:
+    if "placement_json" in data:
         try:
             limits = json.loads(str(data["placement_json"]))["limits"]
         except (KeyError, ValueError):
@@ -115,7 +116,7 @@ def load_strokes(shape: str) -> list[StrokePath]:
             shape=shape, stroke=k,
             surface=(data["surface"][k] - origin) @ rot, normal=data["normal"][k] @ rot,
             heading=data["heading"][k] @ rot, joints=np.asarray(data["joints"][k], dtype=float),
-            start_joints=np.asarray(data["start_joints"][k], dtype=float) if "start_joints" in data.files else None,
+            start_joints=np.asarray(data["start_joints"][k], dtype=float) if "start_joints" in data else None,
             mount=float(data["mount_angle_rad"]), length=float(data["length_m"][k]), hand_to_world=m,
             limits_deg=limits))
     return out

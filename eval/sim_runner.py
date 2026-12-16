@@ -35,7 +35,7 @@ sys.path.insert(0, str(HERE))
 sys.path.insert(1, str(REPO / "util"))
 
 
-def parse():
+def parse(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--controller", choices=("mpcc", "ppo", "hold"), required=True)
     p.add_argument("--scenario", choices=("S1", "S2", "S3", "S4"), required=True)
@@ -102,7 +102,7 @@ def parse():
     p.add_argument("--physics-settings", choices=("isaaclab", "scene"), default="isaaclab",
                    help="PhysX scene solver settings: Isaac Lab's PhysxCfg defaults (as PPO trained) or the scene "
                         "USD's unauthored defaults (external forces once per step: noisy TGS joint velocities)")
-    return p.parse_args()
+    return p.parse_args(argv)
 
 
 def align_physics_scene(stage):
@@ -267,10 +267,21 @@ def main():
 
     show = args.viewer or args.record is not None
     app = SimulationApp({"headless": not show, "width": 1920, "height": 1080} if show else {"headless": True})
+    try:
+        for _ in run_steps(args, app):
+            pass
+    finally:
+        app.close()
+
+
+def run_steps(args, app=None, *, stage=None, edit_layer=None, cleanup=None, path_file=None):
+    """Run the shared benchmark. In Kit, yield at physics-step boundaries."""
+    embedded = stage is not None
+    show = not embedded and (args.viewer or args.record is not None)
     import numpy as np
     import omni.physics.tensors as tensors
     import omni.usd
-    from pxr import Gf, UsdGeom
+    from pxr import Gf, Usd, UsdGeom
 
     import isaacsim.core.experimental.utils.app as app_utils
     import isaacsim.core.experimental.utils.stage as stage_utils
@@ -289,24 +300,31 @@ def main():
     print(f"[runner] scalpel {args.scalpel}; tissue {args.tissue} (factor {tissue_factor}): {tissue_params}", flush=True)
 
     shape = args.shape or ("mix_c" if args.scenario == "S3" else "stage_a_path")
-    strokes = load_strokes(shape)
+    strokes = load_strokes(shape, path_file)
     spec = DEPTH_SPECS[args.depth]
     hand_to_world0 = strokes[0].hand_to_world
 
-    stage_utils.open_stage(str(REPO / "so101_surgical_sim.usd"))
-    while stage_utils.is_stage_loading():
-        app.update()
-    stage = omni.usd.get_context().get_stage()
-    hand_prim = stage.GetPrimAtPath("/World/HandFrame")
-    hand_xform = UsdGeom.Xformable(hand_prim)
-    hand_xform.ClearXformOpOrder()
-    for name in hand_prim.GetPropertyNames():
-        if name.startswith("xformOp:"):
-            hand_prim.RemoveProperty(name)
-    hand_op = hand_xform.AddTransformOp(UsdGeom.XformOp.PrecisionDouble)
+    if not embedded:
+        stage_utils.open_stage(str(REPO / "so101_surgical_sim.usd"))
+        while stage_utils.is_stage_loading():
+            app.update()
+        stage = omni.usd.get_context().get_stage()
+    edit_target = edit_layer if embedded else stage.GetEditTarget()
+    hand_xform = UsdGeom.Xformable(stage.GetPrimAtPath("/World/HandFrame"))
+    with Usd.EditContext(stage, edit_target):
+        hand_xform.ClearXformOpOrder()
+        if embedded:
+            hand_op = hand_xform.AddTransformOp(UsdGeom.XformOp.PrecisionDouble, "twoStrokeDemo")
+        else:
+            hand_prim = hand_xform.GetPrim()
+            for name in hand_prim.GetPropertyNames():
+                if name.startswith("xformOp:"):
+                    hand_prim.RemoveProperty(name)
+            hand_op = hand_xform.AddTransformOp(UsdGeom.XformOp.PrecisionDouble)
 
     def set_hand(m):
-        hand_op.Set(Gf.Matrix4d(m.T.tolist()))
+        with Usd.EditContext(stage, edit_target):
+            hand_op.Set(Gf.Matrix4d(m.T.tolist()))
 
     set_hand(hand_to_world0)
 
@@ -314,7 +332,7 @@ def main():
 
     model = SO101Kinematics.from_stage(stage)
     geometry_file = HERE / "geometry" / "scene_geometry.npz"
-    if not geometry_file.is_file():  # E4: what eval/analyze.py needs to recompute exact-SDF depths post hoc
+    if not embedded and not geometry_file.is_file():  # E4: what eval/analyze.py needs to recompute exact-SDF depths post hoc
         import check_contour_surface
         from scalpel_depth import tool_triangles_in_tip
 
@@ -323,13 +341,17 @@ def main():
                  tool_triangles_tip=tool_triangles_in_tip(stage, model), tip_to_gripper=model.tip_to_gripper,
                  joint_limits_rad=model.joint_limits_rad)
         print(f"[runner] wrote {geometry_file}", flush=True)
-    if args.scalpel == "shared":
-        use_shared_scalpel(stage, ROBOT_PATH, scalpel_tissue.scalpel_triangles_gripper(strokes[0].mount))
-    if args.physics_settings == "isaaclab":
-        align_physics_scene(stage)
-    SimulationManager.setup_simulation(dt=1.0 / args.physics_hz, device="cpu")
-    app_utils.play()
-    app.update()
+    with Usd.EditContext(stage, edit_target):
+        if args.scalpel == "shared":
+            use_shared_scalpel(stage, ROBOT_PATH, scalpel_tissue.scalpel_triangles_gripper(strokes[0].mount))
+        if args.physics_settings == "isaaclab":
+            align_physics_scene(stage)
+        SimulationManager.setup_simulation(dt=1.0 / args.physics_hz, device="cpu")
+    if embedded:
+        yield  # The Script Editor entry point starts the timeline.
+    else:
+        app_utils.play()
+        app.update()
     dt = SimulationManager.get_physics_dt()
     sim = tensors.create_simulation_view("numpy", stage_id=omni.usd.get_context().get_stage_id(), backend="physx")
     sim.set_subspace_roots("/")
@@ -372,9 +394,13 @@ def main():
                 "scalpel": scalpel_tissue.SCALPEL_NAME if args.scalpel == "shared" else "scene",
                 "tissue_factor": tissue_factor}
     logger = EvalLogger(args.out, meta_row)
+    if cleanup is not None:
+        cleanup.callback(logger.close)
     view = Viewer(app, args, hand_to_world0, strokes) if show else None
     run_info = dict(vars(args), shape=shape, physics_dt=dt, policy=str(args.policy) if args.policy else None,
                     out=str(args.out), hand_motion=str(args.hand_motion) if motion else None)
+    if path_file is not None:
+        run_info["prepared_path"] = str(path_file)
     run_info.pop("hand_motion_obj", None)
     args.out.with_suffix(".json").write_text(json.dumps(run_info, indent=2, default=str), encoding="utf-8")
 
@@ -502,7 +528,10 @@ def main():
                 # spike ~0.26 mm); the episode starts from the settled state, like MPCCSession's warm-up.
                 for i in range(int(round(args.settle / dt))):
                     arm.set_dof_position_targets(target_all[None].astype(np.float32), row)
-                    SimulationManager.step(steps=1)
+                    if embedded:
+                        yield
+                    else:
+                        SimulationManager.step(steps=1)
                     if view is not None and i % 4 == 0:
                         view.render(None)
                 tracker.reset()
@@ -559,7 +588,10 @@ def main():
                         force = tissue_force(tip, prev_tip, hand_now, path, tracker)
                         apply_tip_force(force, tip)
                         prev_tip = tip.copy()
-                    SimulationManager.step(steps=1)
+                    if embedded:
+                        yield
+                    else:
+                        SimulationManager.step(steps=1)
                     k += 1
                     q_all_now, qd_all, rot, tip, grip_q = read_state()
                     if view is not None:  # trace: the tip projected onto the skin, drawn 0.4 mm outside it
@@ -593,13 +625,14 @@ def main():
                       f"{math.sqrt(s['err_sq'] / max(1, s['steps'])):.3f} mm, max depth {s['depth_max']:.4f} mm, "
                       f"in band {100 * s['in_band'] / max(1, s['steps']):.1f} %, max bevel {s['bevel_max']:.2f} deg, "
                       f"wall {time.perf_counter() - ep_t0:.1f} s", flush=True)
-    logger.close()
+    if cleanup is None:
+        logger.close()
     if view is not None:
         view.close()
     print(f"[runner] done in {time.perf_counter() - total_t0:.1f} s -> {args.out}", flush=True)
     args.out.with_suffix(".done").write_text(f"{time.perf_counter() - total_t0:.1f} s\n", encoding="utf-8")
-    app_utils.stop()
-    app.close()
+    if not embedded:
+        app_utils.stop()
 
 
 if __name__ == "__main__":

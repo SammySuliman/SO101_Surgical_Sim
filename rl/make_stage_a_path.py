@@ -87,7 +87,7 @@ def perturbed_starts(model, q0, mount, normal, heading, surface, rng, count=STAR
     return np.array(joints), np.array(offsets)
 
 
-def build(placement_path, spacing=SPACING, lift=LIFT):
+def build(placement_path, spacing=SPACING, lift=LIFT, *, include_starts=True):
     placement = json.loads(Path(placement_path).read_text(encoding="utf-8"))
     contour = ContourReference.from_json(ROOT / placement["contour"]["file"]
                                          if not Path(placement["contour"]["file"]).is_absolute()
@@ -117,11 +117,12 @@ def build(placement_path, spacing=SPACING, lift=LIFT):
         out["joints"].append(joints)
         out["s"].append(stroke.s_of_u(u))
     data = {k: np.array(v) for k, v in out.items()}
-    rng = np.random.default_rng(0)
-    starts = [perturbed_starts(model, data["joints"][k][0], mount, data["normal"][k][0], data["heading"][k][0],
-                               data["surface"][k][0], rng) for k in range(2)]
-    data["start_joints"] = np.stack([j for j, _ in starts])
-    data["start_offsets"] = np.stack([o for _, o in starts])
+    if include_starts:
+        rng = np.random.default_rng(0)
+        starts = [perturbed_starts(model, data["joints"][k][0], mount, data["normal"][k][0], data["heading"][k][0],
+                                   data["surface"][k][0], rng) for k in range(2)]
+        data["start_joints"] = np.stack([j for j, _ in starts])
+        data["start_offsets"] = np.stack([o for _, o in starts])
     data.update(u=u, length_m=np.array([s.length_m() for s in strokes]), mount_angle_rad=np.array(mount),
                 lift_m=np.array(lift), bevel_limit_rad=np.deg2rad(placement["limits"]["bevel_deg"]),
                 hand_to_world=matrix, placement_json=np.array(Path(placement_path).read_text(encoding="utf-8")))
@@ -138,10 +139,11 @@ def build(placement_path, spacing=SPACING, lift=LIFT):
               f"start bevel {np.rad2deg(m['bevel'][0]):+.2f} deg, lean {np.rad2deg(m['lean'][0]):+.2f} deg, "
               f"edge yaw {np.rad2deg(m['edge_yaw'][0]):+.2f} deg, leading {bool(m['edge_leading'][0])}; "
               f"max |bevel| along stroke {np.rad2deg(np.abs(m['bevel']).max()):.2f} deg")
-        off = data["start_offsets"][k]
-        print(f"  {len(off)} perturbed starts: tip offset up to {1000 * np.linalg.norm(off[:, :3], axis=1).max():.2f} mm "
-              f"(normal {1000 * off[:, 2].min():+.2f}..{1000 * off[:, 2].max():+.2f} mm), bevel up to "
-              f"{np.rad2deg(np.abs(off[:, 3]).max()):.2f} deg, edge yaw up to {np.rad2deg(np.abs(off[:, 4]).max()):.2f} deg")
+        if include_starts:
+            off = data["start_offsets"][k]
+            print(f"  {len(off)} perturbed starts: tip offset up to {1000 * np.linalg.norm(off[:, :3], axis=1).max():.2f} mm "
+                  f"(normal {1000 * off[:, 2].min():+.2f}..{1000 * off[:, 2].max():+.2f} mm), bevel up to "
+                  f"{np.rad2deg(np.abs(off[:, 3]).max()):.2f} deg, edge yaw up to {np.rad2deg(np.abs(off[:, 4]).max()):.2f} deg")
     return data
 
 

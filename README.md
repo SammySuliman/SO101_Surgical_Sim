@@ -253,6 +253,15 @@ Then check the placement in Isaac Sim with `python util/check_placement_in_isaac
 
 > The scene now uses the planned hand pose. The MR-MPCC runner and its warm start below were made for the original pose, (0, −0.210, 0.0299) m with no rotation. To reproduce them, restore that pose on `/World/HandFrame` first, for example from `git show main:so101_surgical_sim.usd`.
 
+## Play the integrated two-stroke MPCC demo in Script Editor
+
+Open `so101_surgical_sim.usd` from this checkout and wait for the payloads to load. In **Window → Script Editor → File → Open**, open [`util/run_two_stroke_mpcc_in_isaac.py`](util/run_two_stroke_mpcc_in_isaac.py) and click **Run** to open the demo panel.
+
+- Choose **Run bundled demo** to run both nominal strokes.
+- To use your own contour, close and export it in the surface path editor. In the demo panel, click **Browse**, select the JSON, then click **Prepare and run JSON**. The placement planner runs in the background and saves its output in a temporary run folder. When it finds a feasible placement, the demo uses it for both strokes with tissue resistance enabled. If planning fails, the panel reports the reason.
+
+The runner prints the CSV log path in Script Editor and stops the timeline after the second stroke. Press **Stop** to end playback early. To frame the action, select `/World/HandFrame` in the Stage panel and press **F** with the cursor over the viewport.
+
 ## Run MR-MPCC in Isaac Sim
 
 Use the bundled ellipse for the first run. The runner loads [the fitted reference](util/mpcc_data/surface_path_drag_refit.json) and [the depth-checked joint warm start](util/mpcc_data/contour_drag_clearance_seed.csv) from `util/mpcc_data/`.
