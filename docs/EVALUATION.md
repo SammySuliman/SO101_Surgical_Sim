@@ -72,16 +72,19 @@ Both methods now use the same scalpel and the same tissue resistance, from one f
   `analyze.py` uses the same points for "body depth" whenever a run's `scalpel` column says `ppo_standin_v1`.
   PPO's tissue tasks penalise the same whole-scalpel depth (−5 per mm past the cap).
   `--scalpel scene` reproduces the old runs.
-- **Tissue force**: a force on the gripper body at the tip, active while the tip is below the skin and within 3 mm
-  of the path:
-  F = (k·d + c_n·min(max(−v·n, 0), v_sat))·n − (μ·d + c_t·min(|v_s|, v_sat))·v_s/√(|v_s|² + v_eps²),
-  where d is the depth below the tangent plane at the tracker's nearest path point, n is the outward skin normal,
-  v is the tip velocity (finite difference over one 10 ms physics step, the same in both simulators) and v_s is its
-  tangential part (v is low-pass filtered over 0.1 s: with the raw one-step velocity the drag direction flips with every wobble of the light tip and drives a ~50 Hz buzz), and v_sat = 5 mm/s caps the speed terms (without the cap the force goes unstable: the tip's effective mass is only 0.02–0.04 kg and the force lags one 10 ms step). This is a spring that pushes the blade out, plus drag against the cutting direction that grows
-  with depth and speed. **The values are placeholders** (k = 200 N/m, c_n = 5 N·s/m, μ = 300 N/m, c_t = 20 N·s/m):
-  about 0.1 N at Depth A and 0.4 N at Depth B. The SO-101 tip gives way by 2.5–4.6 mm/N along the normal, so
-  realistic skin forces (several N) would need a stiffer arm. Replace the values once you have measured ones; both
-  sides read the same file (or `$STAGE_A2_TISSUE_PARAMS`).
+- **Tissue force** (placeholder v4): a force on the gripper body at the tip, active while the tip is below the skin and
+  within 3 mm of the path, and depending on position only:
+  F = k·d·n − (μ·d + c_t·v_cut)·t,
+  where d is the depth below the tangent plane at the tracker's nearest path point, n is the outward skin normal, t is
+  the incision direction (the path heading there, projected onto the skin) and v_cut = 3 mm/s is the nominal cutting
+  speed. That is a spring pushing the blade out plus a cutting drag against the incision direction that grows with depth.
+  Earlier versions made the drag follow the measured tip velocity: on the light (0.02–0.04 kg effective mass), springy
+  SO-101 tip, a velocity-dependent force computed in one 10 ms physics step and held for the next destabilised the arm
+  (v1: 24.6 N spikes; v2 with a speed cap: a ~50 Hz buzz; v3 with a filtered velocity: worse), so v4 drops velocity
+  (`drag_mode: "velocity"` in the parameter file restores the old law). **The values are placeholders** (k = 200 N/m,
+  μ = 300 N/m, c_t = 20 N·s/m): about 0.1 N at Depth A and 0.4 N at Depth B. The SO-101 tip gives way by 2.5–4.6 mm/N
+  along the normal, so realistic skin forces (several N) would need a stiffer arm. Replace the values once you have
+  measured ones; both sides read the same file (or `$STAGE_A2_TISSUE_PARAMS`).
 - **Tissue factor**: a multiplier on k, c_n, μ and c_t. PPO trains with a random factor in [0.5, 1.5] per episode.
   The eval uses `--tissue-factor` (default 1.0), and `--tissue off` turns the force off. The factor is logged in the
   step and episode CSVs, along with the force magnitude (`tissue_force_n`, `tissue_force_mean_n`/`_max_n`).

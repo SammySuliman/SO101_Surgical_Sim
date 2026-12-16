@@ -73,7 +73,8 @@ def tip_force(env):
     st.prev_tip, st.prev_ok = tip.clone(), torch.ones_like(st.prev_ok)
     normal = st.normal[st.stroke, st.idx]
     height = ((tip - env.scene.env_origins - st.surface[st.stroke, st.idx]) * normal).sum(-1)
-    force = tissue.tissue_force_torch(height, st.dist, normal, vel, st.tissue_params, st.tissue_scale * st.tissue_gain)
+    force = tissue.tissue_force_torch(height, st.dist, normal, vel, st.tissue_params, st.tissue_scale * st.tissue_gain,
+                                      heading=st.heading[st.stroke, st.idx])
     st.tissue_force = force
     return force, tip
 

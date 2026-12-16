@@ -156,6 +156,13 @@ class TissueParams:
     # With the raw one-step velocity, the drag direction flips whenever the light tip wobbles back, which
     # shoves it the other way next step: a ~50 Hz buzz (MPCC: median tip speed 40 mm/s on a 3 mm/s cut).
     vel_filter_s: float = 0.1
+    # "path" (v4, default): no velocity in the force at all. The drag acts against the incision direction (the
+    # path heading at the nearest path point) with the magnitude it has at the nominal cutting speed:
+    # (drag * depth + viscous * cut_speed). Velocity-dependent forces computed in one physics step and held for
+    # the next destabilise the light (0.02-0.04 kg), springy SO-101 tip: unfiltered they buzzed at ~50 Hz
+    # (v2), filtered the lag made it worse (v3: median tip speed 150 mm/s). "velocity": the v2/v3 law.
+    drag_mode: str = "path"
+    cut_speed_m_s: float = 0.003
     engage_dist_m: float = 0.003  # the force acts only within this distance of the path (tangent-plane depth)
     randomize: tuple = (0.5, 1.5)  # training: per-episode factor on all four coefficients
     note: str = ""
@@ -188,7 +195,7 @@ def filter_velocity(vel_filtered, vel_raw, dt: float, p: TissueParams):
     return vel_filtered + min(1.0, dt / p.vel_filter_s) * (vel_raw - vel_filtered)
 
 
-def tissue_force_np(height, dist, normal, tip_vel, p: TissueParams, scale=1.0) -> np.ndarray:
+def tissue_force_np(height, dist, normal, tip_vel, p: TissueParams, scale=1.0, heading=None) -> np.ndarray:
     """World force on the tool tip [N]. Arrays broadcast over leading dimensions; vectors are (..., 3).
 
     height: tip height above the skin's tangent plane at the nearest path point [m] (negative = in the skin);
@@ -198,6 +205,14 @@ def tissue_force_np(height, dist, normal, tip_vel, p: TissueParams, scale=1.0) -
     n, v = np.asarray(normal, dtype=float), np.asarray(tip_vel, dtype=float)
     depth = np.maximum(-height, 0.0)
     active = ((depth > 0) & (dist <= p.engage_dist_m)).astype(float)
+    if p.drag_mode == "path":  # position-only: push along n, drag against the incision direction
+        if heading is None:
+            raise ValueError("drag_mode 'path' needs the path heading")
+        t = np.asarray(heading, dtype=float)
+        t = t - (t * n).sum(-1, keepdims=True) * n
+        t = t / np.maximum(np.linalg.norm(t, axis=-1, keepdims=True), 1e-12)
+        drag = p.drag_n_per_m * depth + p.viscous_n_s_per_m * p.cut_speed_m_s
+        return (active * scale)[..., None] * ((p.stiffness_n_per_m * depth)[..., None] * n - drag[..., None] * t)
     vn = (v * n).sum(-1)
     push = p.stiffness_n_per_m * depth + p.damping_n_s_per_m * np.clip(-vn, 0.0, p.v_sat_m_s)
     vs = v - vn[..., None] * n
@@ -207,12 +222,19 @@ def tissue_force_np(height, dist, normal, tip_vel, p: TissueParams, scale=1.0) -
     return (active * scale)[..., None] * (push[..., None] * n - drag[..., None] * vs)
 
 
-def tissue_force_torch(height, dist, normal, tip_vel, p: TissueParams, scale=1.0):
+def tissue_force_torch(height, dist, normal, tip_vel, p: TissueParams, scale=1.0, heading=None):
     """The same force with torch tensors (batched over environments)."""
     import torch
 
     depth = (-height).clamp(min=0.0)
     active = ((depth > 0) & (dist <= p.engage_dist_m)).to(height.dtype)
+    if p.drag_mode == "path":
+        if heading is None:
+            raise ValueError("drag_mode 'path' needs the path heading")
+        t = heading - (heading * normal).sum(-1, keepdim=True) * normal
+        t = t / t.norm(dim=-1, keepdim=True).clamp(min=1e-12)
+        drag = p.drag_n_per_m * depth + p.viscous_n_s_per_m * p.cut_speed_m_s
+        return (active * scale)[..., None] * ((p.stiffness_n_per_m * depth)[..., None] * normal - drag[..., None] * t)
     vn = (tip_vel * normal).sum(-1)
     push = p.stiffness_n_per_m * depth + p.damping_n_s_per_m * (-vn).clamp(min=0.0, max=p.v_sat_m_s)
     vs = tip_vel - vn[..., None] * normal
@@ -229,7 +251,7 @@ def expected_force_np(depth_target, normal, heading, speed, p: TissueParams) -> 
     t = np.asarray(heading, dtype=float)
     t = t - (t @ n) * n
     t = t / np.linalg.norm(t)
-    return tissue_force_np(-depth_target, 0.0, n, speed * t, p)
+    return tissue_force_np(-depth_target, 0.0, n, speed * t, p, heading=t)
 
 
 def load_module(name: str = "scalpel_tissue"):

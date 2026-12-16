@@ -409,7 +409,8 @@ def main():
         surf_w = rot @ path.surface[tracker.idx] + hand_now[:3, 3]
         height = float((tip - surf_w) @ n_w)
         vel_f = scalpel_tissue.filter_velocity(vel_f, (tip - prev_tip) / dt, dt, tissue_params)
-        return scalpel_tissue.tissue_force_np(height, tracker.dist, n_w, vel_f, tissue_params, tissue_factor)
+        return scalpel_tissue.tissue_force_np(height, tracker.dist, n_w, vel_f, tissue_params, tissue_factor,
+                                              heading=rot @ path.heading[tracker.idx])
 
     def apply_tip_force(force, tip):
         force_buf[0, gripper_link], pos_buf[0, gripper_link] = force, tip
