@@ -1,0 +1,18 @@
+{
+  "_comment": "Tissue model v2: see docs/TISSUE_VERSIONS.md. Use with STAGE_A2_TISSUE_PARAMS=<this file> (Isaac Lab) or --tissue-params <this file> (eval/sim_runner.py).",
+  "stiffness_n_per_m": 200.0,
+  "drag_n_per_m": 300.0,
+  "viscous_n_s_per_m": 20.0,
+  "damping_n_s_per_m": 5.0,
+  "v_eps_m_s": 0.0001,
+  "engage_dist_m": 0.003,
+  "randomize": [
+    0.5,
+    1.5
+  ],
+  "cut_speed_m_s": 0.003,
+  "drag_mode": "velocity",
+  "v_sat_m_s": 0.005,
+  "vel_filter_s": 0.0,
+  "note": "v2 (speed terms capped at 5 mm/s; drag follows the raw tip velocity)"
+}
