@@ -1,0 +1,39 @@
+[runner] scalpel shared; tissue on (factor 1.0): TissueParams(stiffness_n_per_m=200.0, damping_n_s_per_m=5.0, drag_n_per_m=300.0, viscous_n_s_per_m=20.0, v_eps_m_s=0.0001, v_sat_m_s=0.005, vel_filter_s=0.1, drag_mode='path', cut_speed_m_s=0.003, engage_dist_m=0.003, randomize=(0.5, 1.5), note='placeholder v4')
+[runner] scalpel: shared stand-in (20 triangles); scene ScalpelMount deactivated
+[runner] physics scene: Isaac Lab PhysxCfg defaults (TGS, external forces every iteration)
+[runner] physics dt 0.01 s; dofs ['shoulder_pan', 'shoulder_lift', 'elbow_flex', 'wrist_flex', 'wrist_roll', 'gripper']; stiffness [ 17.725 150.221 302.86  275.055  43.131   2.167]; damping [0.00709 0.06009 0.12114 0.11002 0.01725 0.00087]
+[runner] MPCC stroke 1: length 45.20 mm, T 15.07 s, seed IK error 0.0000 mm, depth target 1.0000 mm
+[runner] stage_a_path/1 start 0: stroke_done at 15.12 s, progress 1.000, RMS err 43.524 mm, max depth 1.4101 mm, in band 26.1 %, max bevel 38.14 deg, wall 25.1 s
+[runner] stage_a_path/1 start 1: stroke_done at 15.18 s, progress 1.000, RMS err 36.683 mm, max depth 1.3961 mm, in band 37.8 %, max bevel 38.57 deg, wall 24.6 s
+[runner] stage_a_path/1 start 2: stroke_done at 15.12 s, progress 1.000, RMS err 43.039 mm, max depth 2.1388 mm, in band 26.5 %, max bevel 38.60 deg, wall 30.8 s
+[runner] stage_a_path/1 start 3: stroke_done at 15.12 s, progress 1.000, RMS err 34.575 mm, max depth 1.4392 mm, in band 42.2 %, max bevel 36.46 deg, wall 14.5 s
+[runner] stage_a_path/1 start 4: stroke_done at 15.12 s, progress 1.000, RMS err 37.154 mm, max depth 1.4112 mm, in band 37.4 %, max bevel 41.20 deg, wall 13.9 s
+[runner] stage_a_path/1 start 5: stroke_done at 15.12 s, progress 1.000, RMS err 43.378 mm, max depth 1.4112 mm, in band 27.1 %, max bevel 37.35 deg, wall 27.5 s
+[runner] stage_a_path/1 start 6: stroke_done at 15.14 s, progress 1.000, RMS err 37.063 mm, max depth 1.4344 mm, in band 35.7 %, max bevel 36.67 deg, wall 17.8 s
+[runner] stage_a_path/1 start 7: stroke_done at 15.12 s, progress 1.000, RMS err 36.125 mm, max depth 1.4008 mm, in band 40.3 %, max bevel 36.72 deg, wall 17.4 s
+[runner] stage_a_path/1 start 8: stroke_done at 15.12 s, progress 1.000, RMS err 37.595 mm, max depth 1.4533 mm, in band 36.1 %, max bevel 38.35 deg, wall 27.9 s
+[runner] stage_a_path/1 start 9: stroke_done at 15.16 s, progress 1.000, RMS err 43.183 mm, max depth 1.4213 mm, in band 25.7 %, max bevel 35.59 deg, wall 11.9 s
+[runner] stage_a_path/1 start 10: stroke_done at 15.12 s, progress 1.000, RMS err 43.555 mm, max depth 1.3241 mm, in band 26.9 %, max bevel 35.55 deg, wall 22.4 s
+[runner] stage_a_path/1 start 11: stroke_done at 15.12 s, progress 1.000, RMS err 37.815 mm, max depth 1.3563 mm, in band 38.1 %, max bevel 38.37 deg, wall 24.9 s
+[runner] stage_a_path/1 start 12: stroke_done at 15.18 s, progress 1.000, RMS err 37.072 mm, max depth 1.5320 mm, in band 36.8 %, max bevel 37.90 deg, wall 17.8 s
+[runner] stage_a_path/1 start 13: stroke_done at 15.12 s, progress 1.000, RMS err 36.050 mm, max depth 1.5468 mm, in band 39.4 %, max bevel 38.53 deg, wall 24.2 s
+[runner] stage_a_path/1 start 14: stroke_done at 15.16 s, progress 1.000, RMS err 43.389 mm, max depth 1.8701 mm, in band 27.2 %, max bevel 35.71 deg, wall 21.6 s
+[runner] stage_a_path/1 start 15: stroke_done at 15.18 s, progress 1.000, RMS err 35.940 mm, max depth 1.4684 mm, in band 39.5 %, max bevel 38.73 deg, wall 23.8 s
+[runner] MPCC stroke 2: length 44.95 mm, T 14.98 s, seed IK error 0.0000 mm, depth target 1.0000 mm
+[runner] stage_a_path/2 start 0: stroke_done at 15.12 s, progress 1.000, RMS err 38.990 mm, max depth 2.0800 mm, in band 28.6 %, max bevel 24.29 deg, wall 36.2 s
+[runner] stage_a_path/2 start 1: stroke_done at 15.12 s, progress 1.000, RMS err 40.071 mm, max depth 1.8428 mm, in band 24.9 %, max bevel 24.50 deg, wall 33.2 s
+[runner] stage_a_path/2 start 2: stroke_done at 15.12 s, progress 1.000, RMS err 42.342 mm, max depth 2.0219 mm, in band 20.4 %, max bevel 32.27 deg, wall 34.2 s
+[runner] stage_a_path/2 start 3: stroke_done at 15.12 s, progress 1.000, RMS err 29.902 mm, max depth 1.9891 mm, in band 44.7 %, max bevel 24.34 deg, wall 12.8 s
+[runner] stage_a_path/2 start 4: stroke_done at 15.12 s, progress 1.000, RMS err 36.842 mm, max depth 2.0457 mm, in band 29.4 %, max bevel 24.19 deg, wall 30.3 s
+[runner] stage_a_path/2 start 5: stroke_done at 15.14 s, progress 1.000, RMS err 43.224 mm, max depth 1.6641 mm, in band 19.3 %, max bevel 27.59 deg, wall 23.7 s
+[runner] stage_a_path/2 start 6: stroke_done at 15.12 s, progress 1.000, RMS err 29.063 mm, max depth 1.8742 mm, in band 48.5 %, max bevel 24.38 deg, wall 26.3 s
+[runner] stage_a_path/2 start 7: stroke_done at 15.12 s, progress 1.000, RMS err 43.195 mm, max depth 1.4519 mm, in band 18.9 %, max bevel 37.70 deg, wall 29.5 s
+[runner] stage_a_path/2 start 8: stroke_done at 15.12 s, progress 1.000, RMS err 43.079 mm, max depth 1.7447 mm, in band 18.5 %, max bevel 27.33 deg, wall 13.1 s
+[runner] stage_a_path/2 start 9: stroke_done at 15.12 s, progress 1.000, RMS err 42.337 mm, max depth 2.3886 mm, in band 21.2 %, max bevel 26.54 deg, wall 29.8 s
+[runner] stage_a_path/2 start 10: stroke_done at 15.12 s, progress 1.000, RMS err 29.173 mm, max depth 2.0695 mm, in band 47.6 %, max bevel 24.49 deg, wall 36.6 s
+[runner] stage_a_path/2 start 11: stroke_done at 15.18 s, progress 1.000, RMS err 40.246 mm, max depth 1.8807 mm, in band 24.6 %, max bevel 24.55 deg, wall 33.0 s
+[runner] stage_a_path/2 start 12: stroke_done at 15.18 s, progress 1.000, RMS err 41.874 mm, max depth 1.7719 mm, in band 20.9 %, max bevel 26.41 deg, wall 35.9 s
+[runner] stage_a_path/2 start 13: stroke_done at 15.12 s, progress 1.000, RMS err 42.732 mm, max depth 1.5088 mm, in band 21.3 %, max bevel 27.43 deg, wall 28.7 s
+[runner] stage_a_path/2 start 14: stroke_done at 15.12 s, progress 1.000, RMS err 41.942 mm, max depth 2.0503 mm, in band 20.4 %, max bevel 36.78 deg, wall 29.8 s
+[runner] stage_a_path/2 start 15: stroke_done at 15.18 s, progress 1.000, RMS err 31.228 mm, max depth 1.9080 mm, in band 44.5 %, max bevel 24.47 deg, wall 33.3 s
+[runner] done in 818.1 s -> /home/weisslab1/SO101_Surgical_Sim/results/eval_v4/abl_mpcc/int24_S2_B.csv
