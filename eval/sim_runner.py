@@ -63,6 +63,8 @@ def parse(argv=None):
     # PPO
     p.add_argument("--policy", type=Path)
     p.add_argument("--safety", action="store_true")
+    p.add_argument("--controller-name", default=None,
+                   help="label in the logs instead of the default (e.g. ppo_safetrained for the filter-trained policy)")
     p.add_argument("--action-scale", type=float, default=0.0058)
     # MPCC
     p.add_argument("--period", type=float, default=0.1)
@@ -388,8 +390,8 @@ def run_steps(args, app=None, *, stage=None, edit_layer=None, cleanup=None, path
 
     motion = HandMotion.load(args.hand_motion) if args.scenario == "S4" else None
     starts_file = HERE / "starts" / f"{shape}_s2.npz"
-    meta_row = {"controller": args.controller + ("_safe" if args.safety else "")
-                + ("_track" if args.controller == "mpcc" and args.mpcc_hand_motion == "track" else ""),
+    meta_row = {"controller": args.controller_name or (args.controller + ("_safe" if args.safety else "")
+                + ("_track" if args.controller == "mpcc" and args.mpcc_hand_motion == "track" else "")),
                 "scenario": args.scenario,
                 "scalpel": scalpel_tissue.SCALPEL_NAME if args.scalpel == "shared" else "scene",
                 "tissue_factor": tissue_factor}
