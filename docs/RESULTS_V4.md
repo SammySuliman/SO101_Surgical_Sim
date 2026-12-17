@@ -9,7 +9,22 @@ PPO variants: `ppo` = band_tissue_v4 / deep_tissue_v4, no filter; `ppo_safe` = t
 filter added at test time; `ppo_safetrained` = band_tissue_v4_safe / deep_tissue_v4_safe (fine-tuned with the
 filter on), run with the filter.
 
-Compute times below were measured with 3 runs sharing the machine; the S5 runs (quiet machine) replace them.
+Compute times in the main and ablation tables were measured with 3 runs sharing the machine; use the S5 numbers
+below (quiet machine) for compute.
+
+## S5 compute (quiet machine, S1 repeated 5x, one run at a time)
+
+| Controller | Depth A: mean / p95 / max ms per control step | Depth B: mean / p95 / max ms |
+|---|---|---|
+| mpcc (period 100 ms) | 26.4 / 40.7 / 52.2 | 27.9 / 41.9 / 49.9 |
+| ppo | 0.13 / 0.14 / 15.6 | 0.13 / 0.14 / 15.2 |
+| ppo_safe | 0.21 / 0.24 / 15.6 | 0.21 / 0.23 / 15.7 |
+| ppo_safetrained | 0.21 / 0.23 / 15.6 | 0.21 / 0.23 / 15.4 |
+
+- MPCC stays within its 100 ms control period on a quiet machine (worst step 52 ms); the 108-170 ms in the main
+  runs came from 3 runs sharing the CPU.
+- PPO is ~200x cheaper per step (the ~15 ms maximum is a rare outlier (p95 0.14-0.24 ms), most likely the first, warm-up call); the safety filter adds ~0.08 ms.
+- Repeats are deterministic: 5 repeats x 2 strokes give 2 distinct outcomes for every controller.
 
 ## Main comparison, S2 (256 perturbed starts x 2 strokes = 512 episodes per row)
 
@@ -38,7 +53,7 @@ MPCC S2 Depth A was 45.9 % strict / 99.4 % after 0.5 s at 0.078 mm RMS, and MPCC
 - Blade-compliant success is near 0 % at Depth B for every controller: the limit is edge yaw (|yaw| <= 10 deg);
   every controller reaches 24-31 deg at some step. Bevel (<= 10 deg) and lean (<= 30 deg) are met except by
   ppo_safe at Depth A.
-- Compute per control step (shared machine): MPCC 108-170 ms (above its 100 ms period), PPO 0.14-0.35 ms.
+- Compute per control step: see S5 (MPCC 26-28 ms mean, PPO 0.13-0.21 ms on a quiet machine).
 
 ## Tissue ablation (S1, S3 and 16 S2 starts per stroke = 36 episodes per cell; strict %)
 
