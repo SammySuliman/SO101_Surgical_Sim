@@ -39,6 +39,7 @@ ISAAC_PY = Path(os.environ.get("EVAL_PYTHON", _WIN_PY if _WIN_PY.is_file() else 
 S2_STARTS = 256  # per stroke (E7)
 S2_CHUNK = 32  # starts per job, so a long S2 run can be stopped and resumed
 ABL_S2_STARTS = 16  # per stroke, for ablations (E8 runs one change at a time on S1-S3)
+UNSEEN_S2_STARTS = 64  # per stroke, S2 perturbed starts on the unseen shape mix_c (group unseen_s2)
 
 
 def jobs(policies: dict) -> list[tuple[str, str, list[str]]]:
@@ -114,6 +115,19 @@ def jobs(policies: dict) -> list[tuple[str, str, list[str]]]:
                 add("abl_tissue", f"{tag}_{ctrl}_S1_{depth}", *base, "--scenario", "S1")
                 add("abl_tissue", f"{tag}_{ctrl}_S3_{depth}", *base, "--scenario", "S3")
                 add("abl_tissue", f"{tag}_{ctrl}_S2_{depth}", *base, "--scenario", "S2", "--starts", f"0:{ABL_S2_STARTS}")
+    # --- unseen shape with perturbed starts: S2 on mix_c (S3's shape), every controller, both depths ------------
+    for depth in ("A", "B"):
+        ctrls = {"mpcc": ["--controller", "mpcc"]}
+        if policies.get(depth):
+            ctrls["ppo"] = ["--controller", "ppo", "--policy", policies[depth]]
+            ctrls["ppo_safe"] = ctrls["ppo"] + ["--safety"]
+        if policies.get(depth + "_safe"):
+            ctrls["ppo_safetrained"] = ["--controller", "ppo", "--policy", policies[depth + "_safe"], "--safety",
+                                        "--controller-name", "ppo_safetrained"]
+        for ctrl, cargs in ctrls.items():
+            for a in range(0, UNSEEN_S2_STARTS, 32):
+                add("unseen_s2", f"S2mixc_{ctrl}_{depth}_{a:03d}", *cargs, "--scenario", "S2", "--shape", "mix_c",
+                    "--depth", depth, "--starts", f"{a}:{a + 32}")
     # --- S5 compute timing: quiet machine, S1 repeated, one process at a time -----------------------------------
     for depth in ("A", "B"):
         add("s5", f"S5_mpcc_{depth}", "--controller", "mpcc", "--scenario", "S1", "--depth", depth, "--repeats", "5")

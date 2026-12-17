@@ -11,6 +11,8 @@ added at test time) and `ppo_safetrained` (a policy fine-tuned with the filter o
 training, run with the filter: `rl/checkpoints/v3_realistic/{band,deep}_tissue_v4_safe/`). Group `abl_tissue`
 repeats S1, S3 and 16 S2 starts per stroke with tissue factor 0.5 / 1.5, tissue off, and MPCC without its tissue
 feed-forward (`--mpcc-tissue none`); `analyze.py` writes it to `table_tissue.md` against the main runs (factor 1.0).
+Group `unseen_s2` runs S2 (perturbed starts, the first 64 per stroke) on the unseen shape `mix_c` for every
+controller; `analyze.py` writes `table_unseen.md` next to S2 on the training path with the same start ids.
 
 ## Scene, robot, physics
 

@@ -361,6 +361,15 @@ def main():
         t = summarize(abt, ["depth_spec", "controller", "ablation", "scenario"])
         t.to_csv(SUMMARY / "table_tissue.csv", index=False, float_format="%.4f")
         to_markdown(t, SUMMARY / "table_tissue.md", "Tissue ablations: factor 0.5 / 1.0 / 1.5, off, MPCC without feed-forward")
+    uns = df[df.group == "unseen_s2"]
+    if len(uns):
+        # S2 perturbed starts on the unseen shape mix_c, next to S2 on the training path (main runs, same start ids)
+        sid = pd.to_numeric(df.start_id, errors="coerce")
+        n_uns = int(pd.to_numeric(uns.start_id, errors="coerce").max()) + 1
+        ref = df[df.group.str.startswith("main") & (df.scenario == "S2") & (sid < n_uns)]
+        t = summarize(pd.concat([ref, uns], ignore_index=True), ["depth_spec", "controller", "shape"])
+        t.to_csv(SUMMARY / "table_unseen.csv", index=False, float_format="%.4f")
+        to_markdown(t, SUMMARY / "table_unseen.md", "S2 perturbed starts: training path vs unseen shape mix_c")
     s5 = df[df.group == "s5"]
     if len(s5):
         t = summarize(s5, ["controller", "depth_spec"])
