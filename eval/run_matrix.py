@@ -123,6 +123,9 @@ def jobs(policies: dict) -> list[tuple[str, str, list[str]]]:
                     "--depth", depth, "--repeats", "5")
                 add("s5", f"S5_ppo_safe_{depth}", "--controller", "ppo", "--policy", policy, "--safety",
                     "--scenario", "S1", "--depth", depth, "--repeats", "5")
+        if policies.get(depth + "_safe"):
+            add("s5", f"S5_ppo_safetrained_{depth}", "--controller", "ppo", "--policy", policies[depth + "_safe"],
+                "--safety", "--controller-name", "ppo_safetrained", "--scenario", "S1", "--depth", depth, "--repeats", "5")
     return out
 
 

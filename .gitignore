@@ -3,3 +3,9 @@ __pycache__/
 
 # isaaclab play / eval_isaaclab.py export a copy of the policy next to the checkpoint they load
 rl/checkpoints/**/exported/
+
+# tissue v4 evaluation: the per-step logs and analysis caches stay on the machine that ran them (too large for
+# GitHub); the per-episode results, run settings and the summary are committed
+results/eval_v4/*/*.csv
+!results/eval_v4/*/*_episodes.csv
+!results/eval_v4/summary/*.csv
