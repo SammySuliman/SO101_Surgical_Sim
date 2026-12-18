@@ -1,8 +1,18 @@
 # Evaluation protocol: MPCC vs PPO (E1)
 
 Both controllers are evaluated by one runner, `eval/sim_runner.py`, in one standalone headless Isaac Sim 6.2
-app, under the same conditions. Every number in `results/eval/summary/` comes from `eval/analyze.py`
-applied to the logs in `results/eval/<group>/`.
+app, under the same conditions. Every number in `results/eval_v4/summary/` comes from `eval/analyze.py`
+applied to the logs in `results/eval_v4/<group>/` (the evaluation with the shared scalpel and tissue force v4).
+`results/eval/` holds the earlier runs without tissue force (`--root results/eval` in `run_matrix.py` and
+`analyze.py`).
+
+PPO is evaluated in three variants: `ppo` (no filter), `ppo_safe` (the same policy with the safety filter
+added at test time) and `ppo_safetrained` (a policy fine-tuned with the filter on, `STAGE_A2_SAFETY=1` in
+training, run with the filter: `rl/checkpoints/v3_realistic/{band,deep}_tissue_v4_safe/`). Group `abl_tissue`
+repeats S1, S3 and 16 S2 starts per stroke with tissue factor 0.5 / 1.5, tissue off, and MPCC without its tissue
+feed-forward (`--mpcc-tissue none`); `analyze.py` writes it to `table_tissue.md` against the main runs (factor 1.0).
+Group `unseen_s2` runs S2 (perturbed starts, the first 64 per stroke) on the unseen shape `mix_c` for every
+controller; `analyze.py` writes `table_unseen.md` next to S2 on the training path with the same start ids.
 
 ## Scene, robot, physics
 
@@ -112,4 +122,14 @@ C:\so101\IsaacLab\.venv\Scripts\python.exe eval\sim_runner.py --controller mpcc 
 C:\so101\tools-venv\Scripts\python.exe eval\run_matrix.py --groups main_mpcc abl_mpcc --workers 2
 C:\so101\tools-venv\Scripts\python.exe eval\run_matrix.py --groups main_ppo_A main_ppo_B --policy-A rl\checkpoints\v3_realistic\band\policy.pt --policy-B rl\checkpoints\v3_realistic\deep\policy.pt
 C:\so101\tools-venv\Scripts\python.exe eval\analyze.py
+```
+
+Linux (Isaac Lab 3.1; from `~/IsaacLab`, after `source ~/caleb_isaac_env.sh`):
+
+```bash
+C=~/SO101_Surgical_Sim/rl/checkpoints/v3_realistic
+uv run --extra isaacsim python ~/SO101_Surgical_Sim/eval/run_matrix.py --groups main_ppo_A main_ppo_B abl_tissue --workers 3 \
+    --policy-A $C/band_tissue_v4/policy.pt --policy-B $C/deep_tissue_v4/policy.pt \
+    --policy-A-safe $C/band_tissue_v4_safe/policy.pt --policy-B-safe $C/deep_tissue_v4_safe/policy.pt
+uv run --extra isaacsim python ~/SO101_Surgical_Sim/eval/analyze.py
 ```

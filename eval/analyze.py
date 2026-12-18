@@ -1,6 +1,7 @@
 """E3/E4/E9: one analyzer for every table and figure, from the committed logs in results/eval/.
 
     C:/so101/tools-venv/Scripts/python.exe eval/analyze.py [--groups main_mpcc main_ppo_A ...] [--workers 12]
+    [--root results/eval_v4]   (default: the tissue v4 evaluation; results/eval = the earlier runs without force)
 
 Per run (results/eval/<group>/<name>.csv + _episodes.csv), it recomputes post hoc from the logged poses:
 * the contour error to the continuous (piecewise-linear, 0.18 mm samples) lifted path, instead of the
@@ -44,7 +45,7 @@ sys.path.insert(1, str(REPO / "util"))
 
 from common import DEPTH_SPECS, load_strokes, quat_wxyz_to_matrix  # noqa: E402
 
-RESULTS = REPO / "results" / "eval"
+RESULTS = REPO / "results" / "eval_v4"  # --root
 SUMMARY = RESULTS / "summary"
 NEAR_M = 0.003
 TRANSIENT_S = 0.5
@@ -235,11 +236,12 @@ def figures(df: pd.DataFrame, groups):
 
     fig_dir = SUMMARY / "figures"
     fig_dir.mkdir(parents=True, exist_ok=True)
-    colors = {"mpcc": "#57068c", "ppo": "#e07b00", "ppo_safe": "#2a9d8f"}
+    colors = {"mpcc": "#57068c", "ppo": "#e07b00", "ppo_safe": "#2a9d8f", "ppo_safetrained": "#c0392b"}
     # S1 traces along s: contour error, exact depth, bevel / yaw / lean, per depth spec and stroke
     for depth in ("A", "B"):
-        runs = [(c, RESULTS / g / f"S1_{c.replace('_safe', '')}{'_safe' if c.endswith('_safe') else ''}_{depth}.csv")
-                for c, g in (("mpcc", "main_mpcc"), ("ppo", f"main_ppo_{depth}"), ("ppo_safe", f"main_ppo_{depth}"))]
+        runs = [(c, RESULTS / g / f"S1_{c}_{depth}.csv")
+                for c, g in (("mpcc", "main_mpcc"), ("ppo", f"main_ppo_{depth}"), ("ppo_safe", f"main_ppo_{depth}"),
+                             ("ppo_safetrained", f"main_ppo_{depth}"))]
         runs = [(c, p) for c, p in runs if p.is_file()]
         if not runs:
             continue
@@ -306,10 +308,14 @@ def figures(df: pd.DataFrame, groups):
 
 
 def main():
+    global RESULTS, SUMMARY
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--groups", nargs="*", default=None)
     p.add_argument("--workers", type=int, default=12)
+    p.add_argument("--root", type=Path, default=RESULTS, help="results folder (default results/eval_v4)")
     args = p.parse_args()
+    RESULTS = args.root.resolve()
+    SUMMARY = RESULTS / "summary"
     groups = args.groups or sorted(d.name for d in RESULTS.iterdir() if d.is_dir() and d.name != "summary")
     runs = []
     for g in groups:
@@ -342,6 +348,28 @@ def main():
         t = summarize(abl, ["ablation", "depth_spec", "scenario"])
         t.to_csv(SUMMARY / "table_ablation.csv", index=False, float_format="%.4f")
         to_markdown(t, SUMMARY / "table_ablation.md", "MPCC ablations (E8)")
+    abt = df[df.group == "abl_tissue"].copy()
+    if len(abt):
+        abt["ablation"] = abt.run.str.split("_").str[0]
+        # baseline = the main runs of the same controllers (tissue 1.0, MPCC with feed-forward) on the same episodes
+        base = df[df.group.str.startswith("main") & df.controller.isin(abt.controller.unique())
+                  & df.scenario.isin(["S1", "S2", "S3"])].copy()
+        sid = pd.to_numeric(base.start_id, errors="coerce")
+        base = base[(base.scenario != "S2") | (sid < ABL_S2_STARTS)]
+        base["ablation"] = "f10"
+        abt = pd.concat([base, abt], ignore_index=True)
+        t = summarize(abt, ["depth_spec", "controller", "ablation", "scenario"])
+        t.to_csv(SUMMARY / "table_tissue.csv", index=False, float_format="%.4f")
+        to_markdown(t, SUMMARY / "table_tissue.md", "Tissue ablations: factor 0.5 / 1.0 / 1.5, off, MPCC without feed-forward")
+    uns = df[df.group == "unseen_s2"]
+    if len(uns):
+        # S2 perturbed starts on the unseen shape mix_c, next to S2 on the training path (main runs, same start ids)
+        sid = pd.to_numeric(df.start_id, errors="coerce")
+        n_uns = int(pd.to_numeric(uns.start_id, errors="coerce").max()) + 1
+        ref = df[df.group.str.startswith("main") & (df.scenario == "S2") & (sid < n_uns)]
+        t = summarize(pd.concat([ref, uns], ignore_index=True), ["depth_spec", "controller", "shape"])
+        t.to_csv(SUMMARY / "table_unseen.csv", index=False, float_format="%.4f")
+        to_markdown(t, SUMMARY / "table_unseen.md", "S2 perturbed starts: training path vs unseen shape mix_c")
     s5 = df[df.group == "s5"]
     if len(s5):
         t = summarize(s5, ["controller", "depth_spec"])

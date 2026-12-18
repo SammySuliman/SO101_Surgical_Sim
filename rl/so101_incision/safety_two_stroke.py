@@ -1,4 +1,5 @@
-"""Stage E: a depth safety filter on the policy's joint actions (test time only; STAGE_A2_SAFETY=1).
+"""Stage E: a depth safety filter on the policy's joint actions (STAGE_A2_SAFETY=1: at test time, or also
+in training for the filter-trained variant).
 
 Each step, before the action is applied, the filter predicts how deep the tool tip will go:
 
@@ -15,8 +16,8 @@ is the closed-form solution of a one-constraint QP, so motion along the skin is 
 The filter only acts while the tip is within ENGAGE_DIST (3 mm) of the path, where the tangent-plane
 skin model is valid.
 
-It is only built when STAGE_A2_SAFETY=1. Training never imports Isaac Lab's action internals through
-here, and the policy is the same with and without the filter. Interventions are counted in
+It is only built when STAGE_A2_SAFETY=1 (in training too, if set there). A policy trained without it is the
+same with and without the filter. Interventions are counted in
 env._stage_a2.safety_hits and reported in the [EVAL] line.
 """
 

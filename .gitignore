@@ -9,3 +9,9 @@ PRIVATE_DEVICE_BACKUP_DO_NOT_COMMIT/
 diagnostic_evidence_DO_NOT_COMMIT/
 local_arm.json
 mpcc_follower.json
+
+# tissue v4 evaluation: the per-step logs and analysis caches stay on the machine that ran them (too large for
+# GitHub); the per-episode results, run settings and the summary are committed
+results/eval_v4/*/*.csv
+!results/eval_v4/*/*_episodes.csv
+!results/eval_v4/summary/*.csv

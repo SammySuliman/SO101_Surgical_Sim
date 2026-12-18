@@ -1,0 +1,7 @@
+[runner] scalpel shared; tissue on (factor 1.5): TissueParams(stiffness_n_per_m=200.0, damping_n_s_per_m=5.0, drag_n_per_m=300.0, viscous_n_s_per_m=20.0, v_eps_m_s=0.0001, v_sat_m_s=0.005, vel_filter_s=0.1, drag_mode='path', cut_speed_m_s=0.003, engage_dist_m=0.003, randomize=(0.5, 1.5), note='placeholder v4')
+[runner] scalpel: shared stand-in (20 triangles); scene ScalpelMount deactivated
+[runner] physics scene: Isaac Lab PhysxCfg defaults (TGS, external forces every iteration)
+[runner] physics dt 0.01 s; dofs ['shoulder_pan', 'shoulder_lift', 'elbow_flex', 'wrist_flex', 'wrist_roll', 'gripper']; stiffness [ 17.725 150.221 302.86  275.055  43.131   2.167]; damping [0.00709 0.06009 0.12114 0.11002 0.01725 0.00087]
+[runner] stage_a_path/1 start exact: stroke_done at 15.12 s, progress 1.000, RMS err 0.445 mm, max depth 0.0862 mm, in band 96.2 %, max bevel 6.11 deg, wall 1.7 s
+[runner] stage_a_path/2 start exact: stroke_done at 15.12 s, progress 1.000, RMS err 0.378 mm, max depth 0.1059 mm, in band 98.5 %, max bevel 9.62 deg, wall 3.0 s
+[runner] done in 5.8 s -> /home/weisslab1/SO101_Surgical_Sim/results/eval_v4/abl_tissue/f15_ppo_S1_A.csv

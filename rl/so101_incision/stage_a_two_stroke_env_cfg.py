@@ -161,6 +161,11 @@ class SO101IncisionStageATwoStrokeEnvCfg(ManagerBasedRLEnvCfg):
         self.sim.render_interval = self.decimation
         # the placed hand is around (0.03, -0.34, 0.08) in the robot base frame
         self.sim.default_visualizer_cfg = VisualizerCfg(eye=(0.30, -0.60, 0.35), lookat=(0.03, -0.34, 0.08))
+        # stage E: depth safety filter on the policy's actions (STAGE_A2_SAFETY=1), in play/eval and, for the
+        # filter-trained variant, in training too. Set here, before the tissue tasks wrap the action, so the
+        # tissue action inherits the filter's process_actions.
+        if os.environ.get("STAGE_A2_SAFETY", "0") == "1":
+            self.actions.arm = safety.safe_action_cfg(self.actions.arm, cap=mdp.DEPTH_CAP)
 
     def play_mode(self):
         super().play_mode()
@@ -176,9 +181,6 @@ class SO101IncisionStageATwoStrokeEnvCfg(ManagerBasedRLEnvCfg):
             for name in ("off_path", "below_skin", "bevel_exceeded", "edge_lost", "fell_behind", "ran_ahead"):
                 setattr(self.terminations, name, None)
             self.rewards.failed = None
-        # stage E: depth safety filter on the policy's actions (STAGE_A2_SAFETY=1; test time only)
-        if os.environ.get("STAGE_A2_SAFETY", "0") == "1":
-            self.actions.arm = safety.safe_action_cfg(self.actions.arm, cap=mdp.DEPTH_CAP)
         jaw = os.environ.get("STAGE_A2_PLAY_GRIPPER", "none")
         if jaw.strip().lower() != "none":
             self.events.reset_at_stroke_start.params["gripper_rad"] = float(jaw)
