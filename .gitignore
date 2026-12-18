@@ -17,3 +17,11 @@ results/eval_final/*/*.csv
 !results/eval_final/summary/*.csv
 !results/eval_final/s1_traces/*.csv
 results/eval_final/s1_traces/*_post.csv
+
+# presentation evaluation (results/eval, eval/run_matrix.py on Windows): the per-step logs stay on the machine that
+# ran them (1.55 GB; the largest exceed GitHub's 100 MB file limit); per-episode results, _post.csv depth traces,
+# run settings, runner logs and the summary are committed
+results/eval/*/*.csv
+!results/eval/*/*_episodes.csv
+!results/eval/*/*_post.csv
+!results/eval/summary/*.csv
