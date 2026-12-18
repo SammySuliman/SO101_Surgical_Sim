@@ -400,3 +400,20 @@ and preview-first pen-up replay of exported stroke-2 targets. The
 its command sequence with encoder feedback. The operator observed wrist
 rotation, and physical marker-path accuracy remains unverified. Keep
 arm-specific calibration, alignments and runtime logs outside Git.
+
+### Run the saved transfer candidate from a terminal
+
+From the `sim2real` checkout, using the Isaac Sim 6.2.0 installation:
+
+```bash
+mkdir -p results/sim2real
+~/isaacsim-6.2.0/python.sh eval/sim_runner.py \
+  --controller mpcc --scenario S1 --depth A \
+  --hardware-candidate --transfer-approach --saved-transfer-path \
+  --tissue on --out results/sim2real/mpcc_headless.csv
+```
+
+The command runs headless and uses the same prepared path and transfer
+settings as the Script Editor launcher. Add `--viewer --realtime --trace` to
+open a viewport from the terminal. Check the resulting episode CSV for each
+stroke's completion status.

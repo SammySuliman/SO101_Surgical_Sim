@@ -69,7 +69,8 @@ def parse(argv=None):
     p.add_argument("--action-scale", type=float, default=0.0058)
     # Separate simulation candidate; benchmark defaults stay unchanged.
     p.add_argument('--hardware-candidate', action='store_true')
-    p.add_argument("--saved-transfer-path", action="store_true", help=argparse.SUPPRESS)
+    p.add_argument("--saved-transfer-path", action="store_true",
+                   help="use the same saved two-stroke path as the Script Editor launcher")
     p.add_argument("--transfer-approach", action="store_true",
                    help="Simulate a bounded zero-to-start approach before stroke 1")
     p.add_argument('--hardware-speed-scale', type=float, default=.25)
@@ -274,12 +275,19 @@ class Viewer:
 
 def main():
     args = parse()
+    path_file = REPO / "util" / "candidate_surface_path.npz" if args.saved_transfer_path else None
+    if path_file is not None:
+        if not args.transfer_approach or args.shape not in (None, "surface_path"):
+            raise SystemExit("--saved-transfer-path requires --transfer-approach and the surface_path shape.")
+        if not path_file.is_file():
+            raise SystemExit(f"Missing saved transfer path: {path_file}")
+        args.shape = "surface_path"
     from isaacsim import SimulationApp
 
     show = args.viewer or args.record is not None
     app = SimulationApp({"headless": not show, "width": 1920, "height": 1080} if show else {"headless": True})
     try:
-        for _ in run_steps(args, app):
+        for _ in run_steps(args, app, path_file=path_file):
             pass
     finally:
         app.close()
