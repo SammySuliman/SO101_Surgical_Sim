@@ -1,0 +1,71 @@
+[runner] scalpel shared; tissue on (factor 1.0): TissueParams(stiffness_n_per_m=200.0, damping_n_s_per_m=5.0, drag_n_per_m=300.0, viscous_n_s_per_m=20.0, v_eps_m_s=0.0001, v_sat_m_s=0.005, vel_filter_s=0.1, drag_mode='path', cut_speed_m_s=0.003, engage_dist_m=0.003, randomize=(0.5, 1.5), note='placeholder v4')
+[runner] scalpel: shared stand-in (20 triangles); scene ScalpelMount deactivated
+[runner] physics scene: Isaac Lab PhysxCfg defaults (TGS, external forces every iteration)
+[runner] physics dt 0.01 s; dofs ['shoulder_pan', 'shoulder_lift', 'elbow_flex', 'wrist_flex', 'wrist_roll', 'gripper']; stiffness [ 17.725 150.221 302.86  275.055  43.131   2.167]; damping [0.00709 0.06009 0.12114 0.11002 0.01725 0.00087]
+[runner] MPCC stroke 1: length 44.71 mm, T 14.90 s, seed IK error 0.0000 mm, depth target 0.0472 mm
+[runner] mix_c/1 start 32: stroke_done at 14.76 s, progress 0.992, RMS err 0.073 mm, max depth 0.0765 mm, in band 99.5 %, max bevel 7.62 deg, wall 15.9 s
+[runner] mix_c/1 start 33: stroke_done at 14.76 s, progress 0.992, RMS err 0.080 mm, max depth 0.1454 mm, in band 97.4 %, max bevel 7.62 deg, wall 12.4 s
+[runner] mix_c/1 start 34: stroke_done at 14.76 s, progress 0.992, RMS err 0.081 mm, max depth 0.1107 mm, in band 99.1 %, max bevel 7.62 deg, wall 14.3 s
+[runner] mix_c/1 start 35: stroke_done at 14.76 s, progress 0.992, RMS err 0.076 mm, max depth 0.0871 mm, in band 99.5 %, max bevel 7.62 deg, wall 15.8 s
+[runner] mix_c/1 start 36: stroke_done at 14.76 s, progress 0.992, RMS err 0.089 mm, max depth 0.0945 mm, in band 99.2 %, max bevel 7.62 deg, wall 12.8 s
+[runner] mix_c/1 start 37: stroke_done at 14.76 s, progress 0.992, RMS err 0.088 mm, max depth 0.1182 mm, in band 98.5 %, max bevel 7.62 deg, wall 15.0 s
+[runner] mix_c/1 start 38: stroke_done at 14.76 s, progress 0.992, RMS err 0.078 mm, max depth 0.0901 mm, in band 99.5 %, max bevel 7.62 deg, wall 10.6 s
+[runner] mix_c/1 start 39: stroke_done at 14.76 s, progress 0.992, RMS err 0.078 mm, max depth 0.1353 mm, in band 97.8 %, max bevel 7.62 deg, wall 13.2 s
+[runner] mix_c/1 start 40: stroke_done at 14.76 s, progress 0.992, RMS err 0.073 mm, max depth 0.0865 mm, in band 99.7 %, max bevel 7.62 deg, wall 15.3 s
+[runner] mix_c/1 start 41: stroke_done at 14.76 s, progress 0.992, RMS err 0.086 mm, max depth 0.0832 mm, in band 99.6 %, max bevel 7.62 deg, wall 11.3 s
+[runner] mix_c/1 start 42: stroke_done at 14.76 s, progress 0.992, RMS err 0.098 mm, max depth 0.1631 mm, in band 96.9 %, max bevel 7.62 deg, wall 12.1 s
+[runner] mix_c/1 start 43: stroke_done at 14.76 s, progress 0.992, RMS err 0.084 mm, max depth 0.1082 mm, in band 98.4 %, max bevel 7.62 deg, wall 15.6 s
+[runner] mix_c/1 start 44: stroke_done at 14.76 s, progress 0.992, RMS err 0.085 mm, max depth 0.1711 mm, in band 98.5 %, max bevel 7.62 deg, wall 10.5 s
+[runner] mix_c/1 start 45: stroke_done at 14.76 s, progress 0.992, RMS err 0.092 mm, max depth 0.1430 mm, in band 97.6 %, max bevel 7.62 deg, wall 10.3 s
+[runner] mix_c/1 start 46: stroke_done at 14.76 s, progress 0.992, RMS err 0.085 mm, max depth 0.0703 mm, in band 99.6 %, max bevel 7.62 deg, wall 10.5 s
+[runner] mix_c/1 start 47: stroke_done at 14.76 s, progress 0.992, RMS err 0.093 mm, max depth 0.1957 mm, in band 96.7 %, max bevel 7.62 deg, wall 17.1 s
+[runner] mix_c/1 start 48: stroke_done at 14.76 s, progress 0.992, RMS err 0.074 mm, max depth 0.0813 mm, in band 99.5 %, max bevel 7.62 deg, wall 11.1 s
+[runner] mix_c/1 start 49: stroke_done at 14.76 s, progress 0.992, RMS err 0.080 mm, max depth 0.0901 mm, in band 99.3 %, max bevel 7.62 deg, wall 12.5 s
+[runner] mix_c/1 start 50: stroke_done at 14.76 s, progress 0.992, RMS err 0.083 mm, max depth 0.1060 mm, in band 98.6 %, max bevel 7.62 deg, wall 10.8 s
+[runner] mix_c/1 start 51: stroke_done at 14.76 s, progress 0.992, RMS err 0.081 mm, max depth 0.1285 mm, in band 98.9 %, max bevel 7.62 deg, wall 12.6 s
+[runner] mix_c/1 start 52: stroke_done at 14.76 s, progress 0.992, RMS err 0.079 mm, max depth 0.0862 mm, in band 99.5 %, max bevel 7.62 deg, wall 12.0 s
+[runner] mix_c/1 start 53: stroke_done at 14.76 s, progress 0.992, RMS err 0.093 mm, max depth 0.1821 mm, in band 97.3 %, max bevel 7.62 deg, wall 10.7 s
+[runner] mix_c/1 start 54: stroke_done at 14.76 s, progress 0.992, RMS err 0.078 mm, max depth 0.0945 mm, in band 99.2 %, max bevel 7.62 deg, wall 11.0 s
+[runner] mix_c/1 start 55: stroke_done at 14.76 s, progress 0.992, RMS err 0.077 mm, max depth 0.1243 mm, in band 98.1 %, max bevel 7.62 deg, wall 11.6 s
+[runner] mix_c/1 start 56: stroke_done at 14.76 s, progress 0.992, RMS err 0.093 mm, max depth 0.2055 mm, in band 96.7 %, max bevel 7.62 deg, wall 11.4 s
+[runner] mix_c/1 start 57: stroke_done at 14.76 s, progress 0.992, RMS err 0.076 mm, max depth 0.0915 mm, in band 99.3 %, max bevel 7.62 deg, wall 12.0 s
+[runner] mix_c/1 start 58: stroke_done at 14.76 s, progress 0.992, RMS err 0.081 mm, max depth 0.1358 mm, in band 97.8 %, max bevel 7.62 deg, wall 14.5 s
+[runner] mix_c/1 start 59: stroke_done at 14.76 s, progress 0.992, RMS err 0.089 mm, max depth 0.0752 mm, in band 99.5 %, max bevel 7.62 deg, wall 13.2 s
+[runner] mix_c/1 start 60: stroke_done at 14.76 s, progress 0.992, RMS err 0.096 mm, max depth 0.1555 mm, in band 97.6 %, max bevel 7.62 deg, wall 13.3 s
+[runner] mix_c/1 start 61: stroke_done at 14.76 s, progress 0.992, RMS err 0.100 mm, max depth 0.1004 mm, in band 99.3 %, max bevel 7.62 deg, wall 12.9 s
+[runner] mix_c/1 start 62: stroke_done at 14.76 s, progress 0.992, RMS err 0.077 mm, max depth 0.1039 mm, in band 99.2 %, max bevel 7.62 deg, wall 11.0 s
+[runner] mix_c/1 start 63: stroke_done at 14.76 s, progress 0.992, RMS err 0.060 mm, max depth 0.0755 mm, in band 99.9 %, max bevel 7.62 deg, wall 13.5 s
+[runner] MPCC stroke 2: length 42.22 mm, T 14.07 s, seed IK error 0.0000 mm, depth target 0.0472 mm
+[runner] mix_c/2 start 32: stroke_done at 14.76 s, progress 1.000, RMS err 0.097 mm, max depth 0.2052 mm, in band 93.2 %, max bevel 7.76 deg, wall 11.5 s
+[runner] mix_c/2 start 33: stroke_done at 14.76 s, progress 1.000, RMS err 0.100 mm, max depth 0.1470 mm, in band 96.3 %, max bevel 7.76 deg, wall 10.1 s
+[runner] mix_c/2 start 34: stroke_done at 14.76 s, progress 1.000, RMS err 0.104 mm, max depth 0.1128 mm, in band 98.0 %, max bevel 7.76 deg, wall 10.3 s
+[runner] mix_c/2 start 35: stroke_done at 14.76 s, progress 1.000, RMS err 0.110 mm, max depth 0.2657 mm, in band 92.8 %, max bevel 7.76 deg, wall 10.6 s
+[runner] mix_c/2 start 36: stroke_done at 14.76 s, progress 1.000, RMS err 0.105 mm, max depth 0.1497 mm, in band 95.5 %, max bevel 7.76 deg, wall 12.7 s
+[runner] mix_c/2 start 37: stroke_done at 14.76 s, progress 1.000, RMS err 0.096 mm, max depth 0.2198 mm, in band 92.3 %, max bevel 7.76 deg, wall 11.3 s
+[runner] mix_c/2 start 38: stroke_done at 14.76 s, progress 1.000, RMS err 0.107 mm, max depth 0.2801 mm, in band 92.8 %, max bevel 7.76 deg, wall 11.0 s
+[runner] mix_c/2 start 39: stroke_done at 14.76 s, progress 1.000, RMS err 0.102 mm, max depth 0.1845 mm, in band 95.7 %, max bevel 7.76 deg, wall 12.0 s
+[runner] mix_c/2 start 40: stroke_done at 14.76 s, progress 1.000, RMS err 0.108 mm, max depth 0.1888 mm, in band 95.3 %, max bevel 7.76 deg, wall 10.9 s
+[runner] mix_c/2 start 41: stroke_done at 14.76 s, progress 1.000, RMS err 0.097 mm, max depth 0.1182 mm, in band 98.0 %, max bevel 7.76 deg, wall 12.4 s
+[runner] mix_c/2 start 42: stroke_done at 14.76 s, progress 1.000, RMS err 0.103 mm, max depth 0.1659 mm, in band 94.2 %, max bevel 7.76 deg, wall 9.1 s
+[runner] mix_c/2 start 43: stroke_done at 14.76 s, progress 1.000, RMS err 0.108 mm, max depth 0.1467 mm, in band 94.4 %, max bevel 7.76 deg, wall 13.1 s
+[runner] mix_c/2 start 44: stroke_done at 14.76 s, progress 1.000, RMS err 0.101 mm, max depth 0.2381 mm, in band 92.7 %, max bevel 7.76 deg, wall 11.8 s
+[runner] mix_c/2 start 45: stroke_done at 14.76 s, progress 1.000, RMS err 0.099 mm, max depth 0.2235 mm, in band 93.4 %, max bevel 7.76 deg, wall 9.1 s
+[runner] mix_c/2 start 46: stroke_done at 14.76 s, progress 1.000, RMS err 0.105 mm, max depth 0.1215 mm, in band 96.2 %, max bevel 7.76 deg, wall 12.0 s
+[runner] mix_c/2 start 47: stroke_done at 14.76 s, progress 1.000, RMS err 0.094 mm, max depth 0.1645 mm, in band 95.9 %, max bevel 7.76 deg, wall 11.2 s
+[runner] mix_c/2 start 48: stroke_done at 14.76 s, progress 1.000, RMS err 0.090 mm, max depth 0.1115 mm, in band 99.1 %, max bevel 7.76 deg, wall 10.5 s
+[runner] mix_c/2 start 49: stroke_done at 14.76 s, progress 1.000, RMS err 0.095 mm, max depth 0.2061 mm, in band 94.6 %, max bevel 7.76 deg, wall 13.0 s
+[runner] mix_c/2 start 50: stroke_done at 14.76 s, progress 1.000, RMS err 0.097 mm, max depth 0.1560 mm, in band 96.1 %, max bevel 7.76 deg, wall 8.7 s
+[runner] mix_c/2 start 51: stroke_done at 14.76 s, progress 1.000, RMS err 0.104 mm, max depth 0.1640 mm, in band 92.0 %, max bevel 7.75 deg, wall 9.1 s
+[runner] mix_c/2 start 52: stroke_done at 14.76 s, progress 1.000, RMS err 0.100 mm, max depth 0.2063 mm, in band 94.9 %, max bevel 7.76 deg, wall 13.1 s
+[runner] mix_c/2 start 53: stroke_done at 14.76 s, progress 1.000, RMS err 0.095 mm, max depth 0.1293 mm, in band 93.9 %, max bevel 7.76 deg, wall 11.9 s
+[runner] mix_c/2 start 54: stroke_done at 14.76 s, progress 1.000, RMS err 0.099 mm, max depth 0.2448 mm, in band 92.8 %, max bevel 7.76 deg, wall 13.2 s
+[runner] mix_c/2 start 55: stroke_done at 14.76 s, progress 1.000, RMS err 0.097 mm, max depth 0.1112 mm, in band 98.2 %, max bevel 7.76 deg, wall 11.7 s
+[runner] mix_c/2 start 56: stroke_done at 14.76 s, progress 1.000, RMS err 0.108 mm, max depth 0.2747 mm, in band 92.5 %, max bevel 7.76 deg, wall 13.3 s
+[runner] mix_c/2 start 57: stroke_done at 14.76 s, progress 1.000, RMS err 0.096 mm, max depth 0.2279 mm, in band 94.6 %, max bevel 7.76 deg, wall 14.1 s
+[runner] mix_c/2 start 58: stroke_done at 14.76 s, progress 1.000, RMS err 0.103 mm, max depth 0.2131 mm, in band 93.4 %, max bevel 7.76 deg, wall 11.2 s
+[runner] mix_c/2 start 59: stroke_done at 14.76 s, progress 1.000, RMS err 0.104 mm, max depth 0.1785 mm, in band 93.6 %, max bevel 7.76 deg, wall 10.7 s
+[runner] mix_c/2 start 60: stroke_done at 14.76 s, progress 1.000, RMS err 0.101 mm, max depth 0.2001 mm, in band 91.9 %, max bevel 7.76 deg, wall 8.0 s
+[runner] mix_c/2 start 61: stroke_done at 14.76 s, progress 1.000, RMS err 0.103 mm, max depth 0.1045 mm, in band 99.1 %, max bevel 7.76 deg, wall 9.8 s
+[runner] mix_c/2 start 62: stroke_done at 14.76 s, progress 1.000, RMS err 0.107 mm, max depth 0.2584 mm, in band 92.7 %, max bevel 7.76 deg, wall 11.2 s
+[runner] mix_c/2 start 63: stroke_done at 14.76 s, progress 1.000, RMS err 0.100 mm, max depth 0.2334 mm, in band 94.2 %, max bevel 7.76 deg, wall 9.8 s
+[runner] done in 775.6 s -> /home/weisslab1/SO101_Surgical_Sim/results/eval_v4/unseen_s2/S2mixc_mpcc_A_032.csv
