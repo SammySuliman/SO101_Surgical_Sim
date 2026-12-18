@@ -83,6 +83,7 @@ class MPCCController:
         self.s = self.s1 = 0.0
         self.tick = self.steps_per_solve  # solve before the first physics step
         self.start_pose = hand_to_world.copy()
+        self.previous_plan_velocity = np.zeros(5)
         self.fallbacks = 0
         self.velocity = np.zeros(5)
 
@@ -97,12 +98,20 @@ class MPCCController:
             if self.s1 < 1 - 1e-8:
                 hand_from_world = np.linalg.inv(ctx.hand_to_world)
                 start = measured if self.feedback == "measured" else self.nominal
+                # The acceleration model must use velocity from the same state
+                # as its position anchor when replanning from measured feedback.
+                if getattr(self.opt, "strict_feasibility", False) and self.feedback == "measured":
+                    self.opt.previous_velocity = ctx.qd.copy()
+                else:
+                    self.opt.previous_velocity = self.previous_plan_velocity.copy()
                 t0 = time.perf_counter()
                 try:
                     self.q1, self.s1, info = self.opt.solve(start, self.s, hand_from_world, self.period)
                     if info["status"] == 9:
                         flags.append("maxiter")
-                except RuntimeError:
+                except RuntimeError as exc:
+                    if getattr(self.opt, 'strict_feasibility', False):
+                        return Command(self.nominal.copy(), np.zeros(5), abort=f'hardware_optimizer_rejected: {exc}')
                     try:  # blade rows linearized at a poor warm start can make the QP infeasible: retry without
                         self.q1, self.s1, info = self.opt.solve(start, self.s, hand_from_world, self.period,
                                                                 use_blade=False)
@@ -115,6 +124,7 @@ class MPCCController:
                 compute_ms = 1000 * (time.perf_counter() - t0)
             else:  # stroke finished: hold the last target
                 self.q1, self.s1 = self.q0.copy(), self.s
+            self.previous_plan_velocity = (self.q1 - self.q0) / self.period
             self.tick = 0
         self.correction = np.clip(self.correction + self.gain * (self.nominal - measured), -self.clip, self.clip)
         self.tick += 1

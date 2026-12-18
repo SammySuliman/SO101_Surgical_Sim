@@ -3,3 +3,9 @@ __pycache__/
 
 # isaaclab play / eval_isaaclab.py export a copy of the policy next to the checkpoint they load
 rl/checkpoints/**/exported/
+
+# Device-local sim-to-real data
+PRIVATE_DEVICE_BACKUP_DO_NOT_COMMIT/
+diagnostic_evidence_DO_NOT_COMMIT/
+local_arm.json
+mpcc_follower.json

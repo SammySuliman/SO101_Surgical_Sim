@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="470">
+<rect width="840" height="470" fill="#f0f4f8"/>
+<text x="24" y="34" font-size="22">positive_elbow_flex — PhysX link origins</text>
+<text x="24" y="65" font-size="18">XZ</text>
+<polyline points="193.99,400.00 216.57,296.96 196.72,238.09 196.72,115.84 196.72,124.85 216.38,131.47 215.62,150.09" fill="none" stroke="#213547" stroke-width="3"/>
+<circle cx="193.99" cy="400.00" r="4" fill="#213547"/>
+<circle cx="216.57" cy="296.96" r="4" fill="#213547"/>
+<circle cx="196.72" cy="238.09" r="4" fill="#213547"/>
+<circle cx="196.72" cy="115.84" r="4" fill="#213547"/>
+<circle cx="196.72" cy="124.85" r="4" fill="#213547"/>
+<circle cx="216.38" cy="131.47" r="4" fill="#213547"/>
+<circle cx="215.62" cy="150.09" r="4" fill="#213547"/>
+<line x1="215.62" y1="150.09" x2="215.62" y2="117.67" stroke="#b53335" stroke-width="3"/>
+<line x1="215.62" y1="150.09" x2="248.20" y2="150.09" stroke="#1e784a" stroke-width="3"/>
+<line x1="215.62" y1="150.09" x2="215.62" y2="146.84" stroke="#3153b4" stroke-width="3"/>
+<text x="444" y="65" font-size="18">XY</text>
+<polyline points="619.28,80.00 634.40,96.78 621.10,118.90 621.10,139.26 621.11,237.27 634.27,281.49 633.76,389.75" fill="none" stroke="#213547" stroke-width="3"/>
+<circle cx="619.28" cy="80.00" r="4" fill="#213547"/>
+<circle cx="634.40" cy="96.78" r="4" fill="#213547"/>
+<circle cx="621.10" cy="118.90" r="4" fill="#213547"/>
+<circle cx="621.10" cy="139.26" r="4" fill="#213547"/>
+<circle cx="621.11" cy="237.27" r="4" fill="#213547"/>
+<circle cx="634.27" cy="281.49" r="4" fill="#213547"/>
+<circle cx="633.76" cy="389.75" r="4" fill="#213547"/>
+<line x1="633.76" y1="389.75" x2="633.76" y2="391.93" stroke="#b53335" stroke-width="3"/>
+<line x1="633.76" y1="389.75" x2="655.58" y2="389.75" stroke="#1e784a" stroke-width="3"/>
+<line x1="633.76" y1="389.75" x2="633.76" y2="368.04" stroke="#3153b4" stroke-width="3"/>
+<text x="24" y="450">Base → gripper → tip. Tool axes X red, Y green, Z blue.</text></svg>

@@ -20,10 +20,27 @@ w_input 0.4, w_progress 0.08 reproduce it.
 
 import numpy as np
 from scipy.interpolate import CubicSpline
-from scipy.optimize import Bounds, LinearConstraint, minimize
+from scipy.optimize import Bounds, LinearConstraint, linprog, minimize
 
 HANDLE_AXIS = np.array((0.0, 0.0, -1.0))
 DEPTH_RESERVE_M = 5e-6  # SO101MPCC plans with a 0.005 mm reserve below the cap
+
+
+
+def wrist_roll_slowdown(progress):
+    """Smooth speed reduction around the saved stroke's wrist-roll conflict."""
+    if progress < 0.35:
+        fraction = np.clip((progress - 0.28) / (0.35 - 0.28), 0, 1)
+    else:
+        fraction = np.clip((0.72 - progress) / (0.72 - 0.61), 0, 1)
+    base = 1 - 0.65 * fraction**2 * (3 - 2 * fraction)
+    # The replay near 51.6% became feasible at half the previous path
+    # rate. Begin that reduction early to leave time for wrist reversal.
+    if progress < 0.49:
+        braking = np.clip((progress - 0.45) / (0.49 - 0.45), 0, 1)
+    else:
+        braking = np.clip((0.60 - progress) / (0.60 - 0.55), 0, 1)
+    return base * (1 - 0.5 * braking**2 * (3 - 2 * braking))
 
 
 class OpenStroke:
@@ -93,6 +110,7 @@ class StrokeMPCC:
         self.cap_m, self.band_low_m = cap_m, band_low_m
         self.horizon, self.stroke_seconds = horizon, stroke_seconds
         self.qdot_max, self.rate_factor = qdot_max, rate_factor
+        self.slow_wrist_segment = False
         self.w_lag, self.w_posture, self.w_input, self.w_progress, self.w_band = w_lag, w_posture, w_input, w_progress, w_band
         self.blade = blade  # dict(mount=rad, bevel=rad, edge_yaw=rad, lean=rad) or None
         self.maxiter = maxiter
@@ -156,7 +174,10 @@ class StrokeMPCC:
     def solve(self, q, progress, hand_from_world, dt, use_blade=True):
         n = self.horizon
         stride = dt / self.stroke_seconds
-        offsets = np.minimum(np.arange(1, n + 1) * self.rate_factor, (1 - progress) / stride)
+        rate_factor = self.rate_factor
+        if self.slow_wrist_segment:
+            rate_factor *= wrist_roll_slowdown(progress)
+        offsets = np.minimum(np.arange(1, n + 1) * rate_factor, (1 - progress) / stride)
         desired = progress + offsets * stride
         initial = np.column_stack((self.stroke.seed(desired), offsets))
         if self.plan is not None:
@@ -170,7 +191,20 @@ class StrokeMPCC:
         base[0, :5] = q
         dq_max = self.qdot_max * dt
         constraints = [LinearConstraint(difference, (base + np.r_[[-dq_max] * 5, 0.0]).ravel(),
-                                        (base + np.r_[[dq_max] * 5, self.rate_factor]).ravel())]
+                                        (base + np.r_[[dq_max] * 5, rate_factor]).ravel())]
+        labels = ["joint velocity / path progression"]
+        if getattr(self, 'acceleration_max', None) is not None:
+            # Differences of successive interval velocities, including the prior interval.
+            joint_rows = np.array([6*i+j for i in range(n) for j in range(5)])
+            dq_matrix = difference[joint_rows]
+            dq_base = base[:, :5].ravel()
+            d2 = np.kron(np.eye(n)-np.eye(n,k=-1), np.eye(5))
+            acceleration_matrix = d2 @ dq_matrix
+            center = d2 @ dq_base
+            center[:5] += np.asarray(getattr(self, 'previous_velocity', np.zeros(5))) * dt
+            bound = self.acceleration_max * dt * dt
+            constraints.append(LinearConstraint(acceleration_matrix, center-bound, center+bound))
+            labels.append("joint acceleration")
         hand_to_world = np.linalg.inv(hand_from_world)
         tip_lin = []
         if self.field is not None:
@@ -183,6 +217,7 @@ class StrokeMPCC:
                 lows.extend(minimum * 1000)
                 tip_lin.append((phi0, gphi, stage_q.copy()))
             constraints.append(LinearConstraint(np.vstack(rows), lows, np.inf))
+            labels.append("depth")
         if use_blade and self.blade is not None:
             rows, lows = [], []
             for i, stage in enumerate(initial):
@@ -192,6 +227,7 @@ class StrokeMPCC:
                 rows.append(row.reshape(len(b), -1))
                 lows.extend(10 * b)
             constraints.append(LinearConstraint(np.vstack(rows), lows, np.inf))
+            labels.append("blade orientation")
 
         rotation, translation = hand_from_world[:3, :3], hand_from_world[:3, 3]
         w_lag, w_q, w_u, w_s, w_b = self.w_lag, self.w_posture, self.w_input, self.w_progress, self.w_band
@@ -238,12 +274,57 @@ class StrokeMPCC:
             gradient[:-1, :5] -= 2 * w_u * changes[1:]
             return cost, gradient.ravel()
 
-        result = minimize(objective, initial.ravel(), method="SLSQP", jac=True, bounds=bounds,
-                          constraints=constraints, options={"maxiter": self.maxiter, "ftol": 5e-8})
+        def optimize(start, maxiter):
+            return minimize(objective, start, method="SLSQP", jac=True, bounds=bounds,
+                            constraints=constraints, options={"maxiter": maxiter, "ftol": 5e-8})
+
+        result = optimize(initial.ravel(), self.maxiter)
+        if getattr(self, "strict_feasibility", False):
+            from hardware_limits import assert_feasible
+
+            def validate(candidate):
+                assert_feasible(candidate.x, bounds, constraints, labels=labels)
+                if not candidate.success and candidate.status != 9:
+                    raise RuntimeError(f"MPCC solve failed: {candidate.message}")
+
+            try:
+                validate(result)
+            except RuntimeError as first_error:
+                def check_linear_feasibility(exclude=None):
+                    rows, limits = [], []
+                    for label, constraint in zip(labels, constraints):
+                        if label == exclude:
+                            continue
+                        for sign, side in ((1, constraint.ub), (-1, constraint.lb)):
+                            side = np.broadcast_to(side, (constraint.A.shape[0],))
+                            finite = np.isfinite(side)
+                            rows.append(sign * constraint.A[finite])
+                            limits.append(sign * side[finite])
+                    return linprog(np.zeros(initial.size), A_ub=np.vstack(rows),
+                                   b_ub=np.concatenate(limits),
+                                   bounds=list(zip(bounds.lb, bounds.ub)), method="highs")
+
+                feasible = check_linear_feasibility()
+                if not feasible.success:
+                    detail = ""
+                    if feasible.status == 2:
+                        # These diagnostic solves never supply a target to the controller.
+                        blocking = [label for label in labels
+                                    if check_linear_feasibility(exclude=label).success]
+                        detail = (f" Diagnostic only: feasible with a single family omitted: {blocking}."
+                                  f" Anchor q={q}; qd={getattr(self, 'previous_velocity', None)}.")
+                    raise RuntimeError(f"{result.message}. {first_error} "
+                                       f"Feasibility check: {feasible.message}{detail}") from first_error
+                result = optimize(feasible.x, 3 * self.maxiter)
+                try:
+                    validate(result)
+                except RuntimeError as retry_error:
+                    raise RuntimeError(f"{result.message}. {retry_error} "
+                                       "Retry from a feasible warm start failed.") from retry_error
+        elif not result.success and result.status != 9:
+            raise RuntimeError(f"MPCC solve failed: {result.message}")
         info = {"success": bool(result.success), "status": int(result.status), "nit": int(result.nit),
                 "message": str(result.message), "blade": bool(use_blade and self.blade is not None)}
-        if not result.success and result.status != 9:  # 9 = iteration limit: the iterate is still usable
-            raise RuntimeError(f"MPCC solve failed: {result.message}")
         solution = result.x.reshape(n, 6)
         self.plan = solution.copy()
         self.plan[:, 5] = progress + solution[:, 5] * stride

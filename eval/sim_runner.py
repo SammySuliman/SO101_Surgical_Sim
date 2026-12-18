@@ -23,6 +23,7 @@ Usage (Isaac Lab venv python):
 from __future__ import annotations
 
 import argparse
+from dataclasses import replace
 import json
 import math
 import sys
@@ -63,7 +64,17 @@ def parse(argv=None):
     # PPO
     p.add_argument("--policy", type=Path)
     p.add_argument("--safety", action="store_true")
+    p.add_argument("--controller-name", default=None,
+                   help="label in the logs instead of the default (e.g. ppo_safetrained for the filter-trained policy)")
     p.add_argument("--action-scale", type=float, default=0.0058)
+    # Separate simulation candidate; benchmark defaults stay unchanged.
+    p.add_argument('--hardware-candidate', action='store_true')
+    p.add_argument("--saved-transfer-path", action="store_true", help=argparse.SUPPRESS)
+    p.add_argument("--transfer-approach", action="store_true",
+                   help="Simulate a bounded zero-to-start approach before stroke 1")
+    p.add_argument('--hardware-speed-scale', type=float, default=.25)
+    p.add_argument('--hardware-qdot', type=float, default=.25)
+    p.add_argument('--hardware-qdd', type=float, default=.5)
     # MPCC
     p.add_argument("--period", type=float, default=0.1)
     p.add_argument("--horizon", type=int, default=4)
@@ -276,6 +287,15 @@ def main():
 
 def run_steps(args, app=None, *, stage=None, edit_layer=None, cleanup=None, path_file=None):
     """Run the shared benchmark. In Kit, yield at physics-step boundaries."""
+    from hardware_limits import approach_samples, candidate_settings
+    speed_scale, command_guard = candidate_settings(args)
+    if args.transfer_approach and (command_guard is None or args.depth != "A" or args.no_depth
+                                  or args.strokes != [1, 2] or args.repeats != 1):
+        raise ValueError("The transfer approach requires the candidate, Depth A, and one run of strokes 1 and 2.")
+    if command_guard is not None:
+        print(f"[hardware candidate] Bounded command ramp active "
+              f"(velocity {args.hardware_qdot:g} rad/s, acceleration {args.hardware_qdd:g} rad/s²).",
+              flush=True)
     embedded = stage is not None
     show = not embedded and (args.viewer or args.record is not None)
     import numpy as np
@@ -302,6 +322,8 @@ def run_steps(args, app=None, *, stage=None, edit_layer=None, cleanup=None, path
     shape = args.shape or ("mix_c" if args.scenario == "S3" else "stage_a_path")
     strokes = load_strokes(shape, path_file)
     spec = DEPTH_SPECS[args.depth]
+    if args.transfer_approach:
+        spec = replace(spec, band_high=0.005)
     hand_to_world0 = strokes[0].hand_to_world
 
     if not embedded:
@@ -327,6 +349,27 @@ def run_steps(args, app=None, *, stage=None, edit_layer=None, cleanup=None, path
             hand_op.Set(Gf.Matrix4d(m.T.tolist()))
 
     set_hand(hand_to_world0)
+    if embedded and args.transfer_approach:
+        colors = {1: Gf.Vec3f(0.05, 0.8, 1.0), 2: Gf.Vec3f(1.0, 0.38, 0.04)}
+        width = 0.0012
+        with Usd.EditContext(stage, edit_target):
+            for stroke_no in args.strokes:
+                stroke = strokes[stroke_no - 1]
+                # Raise the display line slightly above the mesh to keep it visible.
+                points = stroke.surface + 0.001 * stroke.normal
+                curve = UsdGeom.BasisCurves.Define(
+                    stage, f"/World/HandFrame/MPCCReferencePreview/Stroke{stroke_no}")
+                curve.CreateTypeAttr(UsdGeom.Tokens.linear)
+                curve.CreateWrapAttr(UsdGeom.Tokens.nonperiodic)
+                curve.CreateCurveVertexCountsAttr([len(points)])
+                curve.CreatePointsAttr([Gf.Vec3f(*map(float, point)) for point in points])
+                curve.CreateWidthsAttr([width])
+                curve.SetWidthsInterpolation(UsdGeom.Tokens.constant)
+                curve.CreateDisplayColorAttr([colors[stroke_no]])
+                curve.CreateExtentAttr([
+                    Gf.Vec3f(*map(float, points.min(axis=0) - width / 2)),
+                    Gf.Vec3f(*map(float, points.max(axis=0) + width / 2)),
+                ])
 
     from so101_kinematics import ROBOT_PATH, SO101Kinematics
 
@@ -360,10 +403,32 @@ def run_steps(args, app=None, *, stage=None, edit_layer=None, cleanup=None, path
     dof_names = list(meta.dof_names)
     arm_ids = [dof_names.index(j) for j in JOINTS]
     grip_id = dof_names.index("gripper")
+    grip_target = DEFAULT_JOINT_POS["gripper"]
+    if args.transfer_approach:
+        # Match the opening fraction using the simulated closed/open endpoints.
+        closed, opened = arm.get_dof_limits()[0, grip_id]
+        if not np.isfinite([closed, opened]).all() or closed >= opened:
+            raise RuntimeError("The simulated gripper requires finite closed and open joint limits.")
+        grip_target = float(closed + (opened - closed) * (6.841 / 100))
+        print(f"[runner] transfer gripper target: 6.841/100 opening ({grip_target:.6f} rad); "
+              f"depth cap {1000 * spec.band_high:g} mm", flush=True)
     il_order = arm_ids + [grip_id]  # Isaac Lab's joint order for this robot (joint_pos_rel / joint_vel_rel)
     gripper_link = list(meta.link_names).index("gripper")
     row = np.array([0], dtype=np.uint32)
     stiffness = arm.get_dof_stiffnesses()[0].astype(float)
+    if args.transfer_approach:
+        # Apply damping in the PhysX drive, downstream of the guarded joint
+        # command. Adding it to the target itself would fight the command ramp.
+        mass = np.asarray(arm.get_generalized_mass_matrices()[0], dtype=float)
+        mass = mass.reshape(len(dof_names), len(dof_names))
+        inertia = np.diag(mass)[arm_ids]
+        if np.any(inertia <= 0) or not np.all(np.isfinite(inertia)):
+            raise RuntimeError("Cannot configure transfer drive damping: invalid joint inertia.")
+        damping = arm.get_dof_dampings().copy()
+        damping[0, arm_ids] = np.maximum(damping[0, arm_ids],
+                                        2 * 0.7 * np.sqrt(stiffness[arm_ids] * inertia))
+        arm.set_dof_dampings(damping, row)
+        print(f"[runner] transfer PhysX drive damping: {damping[0, arm_ids]}", flush=True)
     print(f"[runner] physics dt {dt} s; dofs {dof_names}; stiffness {np.round(stiffness, 3)}; damping "
           f"{np.round(arm.get_dof_dampings()[0], 5)}", flush=True)
 
@@ -388,8 +453,8 @@ def run_steps(args, app=None, *, stage=None, edit_layer=None, cleanup=None, path
 
     motion = HandMotion.load(args.hand_motion) if args.scenario == "S4" else None
     starts_file = HERE / "starts" / f"{shape}_s2.npz"
-    meta_row = {"controller": args.controller + ("_safe" if args.safety else "")
-                + ("_track" if args.controller == "mpcc" and args.mpcc_hand_motion == "track" else ""),
+    meta_row = {"controller": args.controller_name or (args.controller + ("_safe" if args.safety else "")
+                + ("_track" if args.controller == "mpcc" and args.mpcc_hand_motion == "track" else "")),
                 "scenario": args.scenario,
                 "scalpel": scalpel_tissue.SCALPEL_NAME if args.scalpel == "shared" else "scene",
                 "tissue_factor": tissue_factor}
@@ -401,6 +466,7 @@ def run_steps(args, app=None, *, stage=None, edit_layer=None, cleanup=None, path
                     out=str(args.out), hand_motion=str(args.hand_motion) if motion else None)
     if path_file is not None:
         run_info["prepared_path"] = str(path_file)
+    run_info["depth_cap_mm"] = 1000 * spec.band_high
     run_info.pop("hand_motion_obj", None)
     args.out.with_suffix(".json").write_text(json.dumps(run_info, indent=2, default=str), encoding="utf-8")
 
@@ -455,7 +521,7 @@ def run_steps(args, app=None, *, stage=None, edit_layer=None, cleanup=None, path
     total_t0 = time.perf_counter()
     for stroke_no in args.strokes:
         path = strokes[stroke_no - 1]
-        tracker = StrokeTracker(path, spec)
+        tracker = StrokeTracker(path, spec, speed_scale=speed_scale)
         # starts for this stroke
         if args.scenario == "S2":
             data = np.load(starts_file)
@@ -465,8 +531,9 @@ def run_steps(args, app=None, *, stage=None, edit_layer=None, cleanup=None, path
         else:
             start_list = [("exact", path.joints[0])]
         controller = None
+        episode_seconds = EPISODE_S / speed_scale
         if args.controller == "mpcc":
-            from so101_mpcc_stroke import OpenStroke, StrokeMPCC
+            from so101_mpcc_stroke import OpenStroke, StrokeMPCC, wrist_roll_slowdown
 
             depth_m = 0.0 if (args.depth == "A" and args.depth_a_target == "surface") else spec.target
             ref = OpenStroke(path.surface, path.normal, path.heading, path.joints, depth_m)
@@ -477,9 +544,18 @@ def run_steps(args, app=None, *, stage=None, edit_layer=None, cleanup=None, path
                                                     lean=math.radians(lim["lean_deg"]))
             opt = StrokeMPCC(model, ref, field, tool_vertices, cap_m=spec.band_high,
                              band_low_m=spec.band_low if not args.no_depth else None, horizon=args.horizon,
-                             stroke_seconds=ref.length / TARGET_SPEED_M_S, qdot_max=args.qdot_max,
+                             stroke_seconds=ref.length / (TARGET_SPEED_M_S * speed_scale), qdot_max=args.qdot_max,
                              rate_factor=args.rate_factor, w_lag=args.w_lag, w_posture=args.w_posture,
                              w_input=args.w_input, w_progress=args.w_progress, w_band=args.w_band, blade=blade)
+            opt.strict_feasibility = args.hardware_candidate
+            opt.slow_wrist_segment = args.transfer_approach and args.saved_transfer_path and stroke_no == 1
+            if opt.slow_wrist_segment:
+                progress_samples = np.linspace(0, 1, 1001)
+                time_multiplier = np.mean([1 / wrist_roll_slowdown(p) for p in progress_samples])
+                episode_seconds += opt.stroke_seconds * (time_multiplier - 1)
+                print("[runner] stroke 1 wrist slowdown: ramp down at 28–35%, "
+                      f"35% of nominal rate through 61%, with early braking to 17.5% at 49–55%; recover by 72%. "
+                      f"Episode timeout: {episode_seconds:.1f} s.", flush=True)
             kd = None
             if args.mpcc_damping is not None:
                 # per-joint damping gain from the joint-space inertia at the start pose: c = 2 zeta sqrt(k M_jj),
@@ -499,7 +575,7 @@ def run_steps(args, app=None, *, stage=None, edit_layer=None, cleanup=None, path
             controller = MPCCController(opt, dt, period=args.period, hand_motion=args.mpcc_hand_motion,
                                         correction_rate=args.mpcc_ki, feedback=args.mpcc_feedback, damping_gain=kd,
                                         gravity=args.mpcc_gravity)
-            print(f"[runner] MPCC stroke {stroke_no}: length {1000 * ref.length:.2f} mm, T {ref.length / TARGET_SPEED_M_S:.2f} s, "
+            print(f"[runner] MPCC stroke {stroke_no}: length {1000 * ref.length:.2f} mm, T {ref.length / (TARGET_SPEED_M_S * speed_scale):.2f} s, "
                   f"seed IK error {1000 * seed_err:.4f} mm, depth target {1000 * depth_m:.4f} mm", flush=True)
         elif args.controller == "hold":
             controller = HoldController()
@@ -509,19 +585,80 @@ def run_steps(args, app=None, *, stage=None, edit_layer=None, cleanup=None, path
         for start_id, q_start in start_list:
             for repeat in range(args.repeats):
                 sid = start_id if args.repeats == 1 else f"{start_id}.{repeat}"
-                # --- reset (shared) ---
                 set_hand(hand_to_world0)
-                q_all = arm.get_dof_positions().copy()
-                q_all[0, arm_ids] = q_start
-                q_all[0, grip_id] = DEFAULT_JOINT_POS["gripper"]
-                arm.set_dof_positions(q_all, row)
-                arm.set_dof_velocities(np.zeros_like(q_all), row)
-                sim.update_articulations_kinematic()
-                tau = arm.get_gravity_compensation_forces()[0].astype(float)
-                target_all = q_all[0] + tau / np.maximum(stiffness, 1e-6)
-                arm.set_dof_position_targets(target_all[None].astype(np.float32), row)
-                arm.set_dof_velocity_targets(np.zeros_like(q_all), row)
-                q_target = target_all[arm_ids].copy()
+                live_approach = args.transfer_approach and stroke_no == 1
+                if live_approach:
+                    zero = np.zeros(5)
+                    # This target belongs to the saved surface_path run. New
+                    # drawings use their own stroke-start IK pose.
+                    finish = (np.array([-0.001795, 0.188289, -0.450236, 1.328377, 1.712914])
+                              if args.saved_transfer_path else np.asarray(q_start, dtype=float))
+                    lower, upper = model.joint_limits_rad.T
+                    if np.any(zero < lower) or np.any(zero > upper) or np.any(finish < lower) or np.any(finish > upper):
+                        raise RuntimeError("Transfer approach endpoints exceed the joint limits.")
+                    samples = approach_samples(zero, finish, dt, args.hardware_qdot, args.hardware_qdd)
+                    hand_inverse = np.linalg.inv(hand_to_world0)
+                    if args.scalpel == "shared":
+                        triangles = scalpel_tissue.scalpel_triangles_gripper(strokes[0].mount) - TIP_OFFSET
+                        vertices = triangles.reshape(-1, 3)
+                        edge_midpoints = ((triangles + np.roll(triangles, 1, axis=1)) / 2).reshape(-1, 3)
+                        tool_points = np.unique(np.vstack((np.zeros(3), vertices, edge_midpoints)), axis=0)
+                    else:
+                        tool_points = np.vstack((np.zeros(3), tool_vertices))
+
+                    def check_tool(q, label):
+                        tool_to_hand = hand_inverse @ model.tip_pose(q)
+                        points = tool_points @ tool_to_hand[:3, :3].T + tool_to_hand[:3, 3]
+                        clearance = min(field(point) for point in points)
+                        if clearance < -spec.band_high:
+                            raise RuntimeError(f"Stroke 1 approach stopped: {label} tool penetration "
+                                               f"{-1000 * clearance:.3f} mm exceeds the {1000 * spec.band_high:g} mm cap.")
+
+                    sample_stride = max(1, round(0.10 / dt))
+                    for index, sample in enumerate(np.vstack((zero, samples[::sample_stride], samples[-1]))):
+                        check_tool(sample, f"preflight sample {index}")
+                    print(f"[runner] Stroke 1 approach: {len(samples) * dt:.2f} s from model zero; "
+                          "sampled tool/hand clearance check passed.", flush=True)
+                    q_all = arm.get_dof_positions().copy()
+                    q_all[0, arm_ids] = zero
+                    q_all[0, grip_id] = grip_target
+                    arm.set_dof_positions(q_all, row)
+                    arm.set_dof_velocities(np.zeros_like(q_all), row)
+                    sim.update_articulations_kinematic()
+                    target_all = q_all[0].astype(float)
+                    command_guard.reset(zero)
+                    for index, target in enumerate(samples):
+                        command_guard.check(target, dt)
+                        target_all[arm_ids] = target
+                        arm.set_dof_position_targets(target_all[None].astype(np.float32), row)
+                        speed = np.zeros_like(target_all)
+                        speed[arm_ids] = command_guard.velocity
+                        arm.set_dof_velocity_targets(speed[None].astype(np.float32), row)
+                        if embedded:
+                            yield
+                        else:
+                            SimulationManager.step(steps=1)
+                            if view is not None and index % 4 == 0:
+                                view.render(None)
+                        if index % sample_stride == 0 or index == len(samples) - 1:
+                            check_tool(arm.get_dof_positions()[0, arm_ids], f"measured sample {index + 1}")
+                    arm.set_dof_velocity_targets(np.zeros_like(q_all), row)
+                    q_target = finish.copy()
+                else:
+                    # Shared benchmark reset and the existing stroke-2 reset.
+                    q_all = arm.get_dof_positions().copy()
+                    q_all[0, arm_ids] = q_start
+                    q_all[0, grip_id] = grip_target
+                    arm.set_dof_positions(q_all, row)
+                    arm.set_dof_velocities(np.zeros_like(q_all), row)
+                    sim.update_articulations_kinematic()
+                    tau = arm.get_gravity_compensation_forces()[0].astype(float)
+                    target_all = q_all[0] + tau / np.maximum(stiffness, 1e-6)
+                    if args.transfer_approach:
+                        target_all[grip_id] = grip_target
+                    arm.set_dof_position_targets(target_all[None].astype(np.float32), row)
+                    arm.set_dof_velocity_targets(np.zeros_like(q_all), row)
+                    q_target = target_all[arm_ids].copy()
                 # settle (both controllers): hold these targets for --settle s before the episode clock starts.
                 # PhysX gives the arm a deterministic ~1.5 mrad shoulder-lift kick on the first step after a
                 # reset (CPU and GPU alike, whatever the write order), ringing for ~0.5 s (tip ~1 mm, depth
@@ -532,10 +669,21 @@ def run_steps(args, app=None, *, stage=None, edit_layer=None, cleanup=None, path
                         yield
                     else:
                         SimulationManager.step(steps=1)
+                    if live_approach and i % sample_stride == 0:
+                        check_tool(arm.get_dof_positions()[0, arm_ids], f"settling sample {i + 1}")
                     if view is not None and i % 4 == 0:
                         view.render(None)
                 tracker.reset()
                 q_all_now, qd_all, rot, tip, grip_q = read_state()
+                if live_approach:
+                    check_tool(q_all_now[arm_ids], "settled pose")
+                    error = np.max(np.abs(q_all_now[arm_ids] - q_target))
+                    speed = np.max(np.abs(qd_all[arm_ids]))
+                    if error > 0.02 or speed > 0.015:
+                        raise RuntimeError(f"Stroke 1 approach did not settle (error {error:.4f} rad, "
+                                           f"speed {speed:.4f} rad/s). MPCC progression was not started.")
+                    q_start = q_all_now[arm_ids].copy()
+                    tau = arm.get_gravity_compensation_forces()[0].astype(float)
                 prev_tip, force = tip.copy(), np.zeros(3)  # no tip velocity before the first episode step
                 vel_f = np.zeros(3)
                 tracker.update(tip, rot, hand_to_world0)
@@ -545,6 +693,9 @@ def run_steps(args, app=None, *, stage=None, edit_layer=None, cleanup=None, path
                                      hand_to_world0)
                 else:  # PPO, hold
                     controller.reset(q_target)
+                if command_guard is not None:
+                    command_guard.reset(q_target)
+                    controller.opt.acceleration_max = args.hardware_qdd
                 logger.begin(tracker, sid)
                 k, reason, tick_compute, tick_flags, tick_filter, ctrl_progress = 0, None, None, [], False, None
                 need_gravity = args.controller == "mpcc" and args.mpcc_gravity == "ff"
@@ -576,6 +727,29 @@ def run_steps(args, app=None, *, stage=None, edit_layer=None, cleanup=None, path
                     tick_filter |= bool(cmd.filter_active)
                     ctrl_progress = cmd.ctrl_progress
                     lo, hi = model.joint_limits_rad.T
+                    if command_guard is not None:
+                        if not np.isfinite(cmd.q).all() or np.any(cmd.q < lo) or np.any(cmd.q > hi):
+                            reason = 'aborted_hardware_joint_limits'
+                            print('[hardware candidate] rejected final command outside joint limits')
+                            break
+                        try:
+                            bounded_target = command_guard.preview(cmd.q, dt, lo, hi)
+                            if np.any(bounded_target < lo) or np.any(bounded_target > hi):
+                                raise ValueError("Bounded command would exceed joint position limits.")
+                            if (np.max(np.abs(bounded_target - cmd.q)) > 1e-8
+                                    and "command_shaped" not in tick_flags):
+                                tick_flags.append("command_shaped")
+                            cmd.q = bounded_target
+                            command_guard.check(cmd.q, dt)
+                        except ValueError as exc:
+                            reason = 'aborted_hardware_command_rate'
+                            print(f'[hardware candidate] {exc}; stroke={stroke_no}, tick={k}, '
+                                  f'previous_target_rad={command_guard.position}, '
+                                  f'proposed_target_rad={cmd.q}, measured_rad={ctx.q}, '
+                                  f'gravity_offset_rad={getattr(ctx, "gravity_offset", None)}, '
+                                  f'tissue_offset_rad={getattr(ctx, "tissue_offset", None)}', flush=True)
+                            break
+                        cmd.qd = command_guard.velocity.copy()
                     q_target = np.clip(cmd.q, lo, hi)
                     tgt = target_all.copy()
                     tgt[arm_ids] = q_target
@@ -594,6 +768,18 @@ def run_steps(args, app=None, *, stage=None, edit_layer=None, cleanup=None, path
                         SimulationManager.step(steps=1)
                     k += 1
                     q_all_now, qd_all, rot, tip, grip_q = read_state()
+                    if args.transfer_approach:
+                        hand_inverse = np.linalg.inv(hand_now)
+                        tip_in_hand = hand_inverse[:3, :3] @ tip + hand_inverse[:3, 3]
+                        measured_depth = -field(tip_in_hand)
+                        if measured_depth > spec.band_high:
+                            reason = "aborted_measured_depth_cap"
+                            tracker.stats["depth_max"] = max(tracker.stats["depth_max"],
+                                                             1000 * measured_depth)
+                            print(f"[runner] stroke {stroke_no}: measured tip depth "
+                                  f"{1000 * measured_depth:.4f} mm exceeded the {1000 * spec.band_high:g} mm cap at "
+                                  f"{k * dt:.2f} s.", flush=True)
+                            break
                     if view is not None:  # trace: the tip projected onto the skin, drawn 0.4 mm outside it
                         n_w = hand_now[:3, :3] @ path.normal[tracker.idx]
                         view.tick(k * dt, tip + (0.0004 - tracker.height) * n_w)
@@ -612,7 +798,7 @@ def run_steps(args, app=None, *, stage=None, edit_layer=None, cleanup=None, path
                         tick_t0, tick_compute, tick_flags, tick_filter = now, None, [], False
                         if tracker.done():
                             reason = "stroke_done"
-                        elif tracker.ticks >= int(round(EPISODE_S / 0.02)):
+                        elif tracker.ticks >= int(round(episode_seconds / 0.02)):
                             reason = "time_out"
                 duration = k * dt
                 if view is not None:

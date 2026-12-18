@@ -93,7 +93,9 @@ class EvalLogger:
     def end(self, tracker, reason, duration_s, completion_s, wall_s, notes=""):
         s, p, spec = tracker.stats, tracker.path, tracker.spec
         steps = max(1, s["steps"])
-        c = np.array(self.compute) if self.compute else np.array([np.nan])
+        c = np.asarray(self.compute, dtype=float)
+        c = c[np.isfinite(c)]
+        compute_summary = [_f(value, 3) for value in (c.mean(), np.percentile(c, 95), c.max())] if c.size else [""] * 3
         self.eps.writerow(
             [0, self.episode, p.name, int(reason == "stroke_done"), reason, f"{duration_s:.2f}",
              f"{(tracker.idx - tracker.start_idx) / p.last:.4f}", _f(math.sqrt(s["err_sq"] / steps)),
@@ -102,8 +104,7 @@ class EvalLogger:
              _f(1000 * spec.lift), _f(1000 * spec.band_low), _f(1000 * spec.band_high),
              self.meta["controller"], self.meta["scenario"], spec.name, p.shape, p.stroke + 1, self.start_id,
              f"{s['lean_max']:.2f}", f"{s['yaw_max']:.2f}", f"{s['lag_max']:.2f}", _f(completion_s, 2),
-             _f(float(np.nanmean(c)), 3), _f(float(np.nanpercentile(c, 95)), 3), _f(float(np.nanmax(c)), 3),
-             len(self.compute), self.filter_steps, self.fallbacks]
+             ] + compute_summary + [len(self.compute), self.filter_steps, self.fallbacks]
             + [f"{v:.4f}" for v in self.qd_peak] + [f"{wall_s:.2f}", notes]
             + [self.meta.get("scalpel", ""), _f(self.meta.get("tissue_factor"), 3),
                _f(float(np.mean(self.forces)) if self.forces else None, 5),

@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="470">
+<rect width="840" height="470" fill="#f0f4f8"/>
+<text x="24" y="34" font-size="22">positive_shoulder_pan — PhysX link origins</text>
+<text x="24" y="65" font-size="18">XZ</text>
+<polyline points="193.99,400.00 216.57,296.96 193.52,238.09 190.49,115.84 175.86,110.19 188.80,110.19 171.80,112.58" fill="none" stroke="#213547" stroke-width="3"/>
+<circle cx="193.99" cy="400.00" r="4" fill="#213547"/>
+<circle cx="216.57" cy="296.96" r="4" fill="#213547"/>
+<circle cx="193.52" cy="238.09" r="4" fill="#213547"/>
+<circle cx="190.49" cy="115.84" r="4" fill="#213547"/>
+<circle cx="175.86" cy="110.19" r="4" fill="#213547"/>
+<circle cx="188.80" cy="110.19" r="4" fill="#213547"/>
+<circle cx="171.80" cy="112.58" r="4" fill="#213547"/>
+<line x1="171.80" y1="112.58" x2="171.80" y2="80.00" stroke="#b53335" stroke-width="3"/>
+<line x1="171.80" y1="112.58" x2="204.22" y2="112.58" stroke="#1e784a" stroke-width="3"/>
+<line x1="171.80" y1="112.58" x2="175.05" y2="112.58" stroke="#3153b4" stroke-width="3"/>
+<text x="444" y="65" font-size="18">XY</text>
+<polyline points="619.28,80.00 634.40,96.78 618.96,117.46 616.93,137.72 607.14,235.35 615.80,280.89 604.42,389.26" fill="none" stroke="#213547" stroke-width="3"/>
+<circle cx="619.28" cy="80.00" r="4" fill="#213547"/>
+<circle cx="634.40" cy="96.78" r="4" fill="#213547"/>
+<circle cx="618.96" cy="117.46" r="4" fill="#213547"/>
+<circle cx="616.93" cy="137.72" r="4" fill="#213547"/>
+<circle cx="607.14" cy="235.35" r="4" fill="#213547"/>
+<circle cx="615.80" cy="280.89" r="4" fill="#213547"/>
+<circle cx="604.42" cy="389.26" r="4" fill="#213547"/>
+<line x1="604.42" y1="389.26" x2="604.42" y2="389.26" stroke="#b53335" stroke-width="3"/>
+<line x1="604.42" y1="389.26" x2="626.13" y2="391.43" stroke="#1e784a" stroke-width="3"/>
+<line x1="604.42" y1="389.26" x2="606.59" y2="367.54" stroke="#3153b4" stroke-width="3"/>
+<text x="24" y="450">Base → gripper → tip. Tool axes X red, Y green, Z blue.</text></svg>

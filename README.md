@@ -379,3 +379,24 @@ The current tool USD shows the scalpel handle, with `tool_tip` marking its far e
 ## Documentation
 
 - **[docs/SIMULATION.md](docs/SIMULATION.md):** the scene in detail, covering every asset, coordinate frames, positions and dimensions, the robot's joints and limits, the tool tip, and how to check the scene.
+
+
+## Sim-to-real workflow
+
+Open this checkout's `so101_surgical_sim.usd` in Isaac Sim 6.2.0. The robot and
+table use external NVIDIA USD assets. Let them finish loading, then open
+`util/run_hardware_candidate_in_isaac.py` in Script Editor and run it.
+Choose **Run saved two-stroke path** to use `util/candidate_surface_path.npz`,
+or **Prepare and run JSON** for a new drawing. The saved candidate includes
+the bounded stroke-1 approach and the cyan and orange path overlays. Stroke 2
+completed in the latest recorded simulation. Stroke 1 stopped at 51.873%
+MPCC reference progress after its optimizer retry failed the blade-orientation
+check.
+
+The [Jetson hardware workflow](hardware/README.md) covers read-only inspection
+and preview-first pen-up replay of exported stroke-2 targets. The
+[simulation replay input](hardware/data/stroke2_simulation_targets.zip) includes
+3,960 timestamped joint command samples. The observed hardware run completed
+its command sequence with encoder feedback. The operator observed wrist
+rotation, and physical marker-path accuracy remains unverified. Keep
+arm-specific calibration, alignments and runtime logs outside Git.

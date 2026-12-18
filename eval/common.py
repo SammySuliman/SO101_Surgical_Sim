@@ -215,7 +215,8 @@ class HandMotion:
 class StrokeTracker:
     """mdp_two_stroke's per-env progress state for one robot and one stroke episode."""
 
-    def __init__(self, path: StrokePath, spec: DepthSpec):
+    def __init__(self, path: StrokePath, spec: DepthSpec, speed_scale=1.0):
+        self.speed_scale = speed_scale
         self.path, self.spec = path, spec
         self.target_h = path.surface + spec.lift * path.normal  # lifted path in HandFrame
         self.reset()
@@ -243,7 +244,7 @@ class StrokeTracker:
         new = int(cand[k])
         self.delta = float(new - self.idx)
         self.idx, self.dist = new, float(d[k])
-        self.ref = min(self.start_idx + int(self.ticks * REF_INDICES_PER_STEP), last)
+        self.ref = min(self.start_idx + int(self.ticks * REF_INDICES_PER_STEP * self.speed_scale), last)
         self.ref_dist = float(np.linalg.norm(self.world(hand_to_world, self.target_h[self.ref]) - tip_w))
         rot = hand_to_world[:3, :3]
         n_w, t_w = rot @ p.normal[new], rot @ p.heading[new]

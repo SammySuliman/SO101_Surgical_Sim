@@ -1,0 +1,9 @@
+{
+  "commit": "29055f30dd73e782cba95f5fd1202b0e61993f50",
+  "sha256": {
+    "eval/sim_runner.py": "800573516c191d3defa1d7caf7b9e3a10b4478de49e8ed537ed2fefd68ccb136",
+    "eval/controllers.py": "771e1a96d9201a8505bb6b29f8d7bfb119248da459b9eb06415f0480974dd008",
+    "eval/common.py": "4313c5a7a1db2e967b543e17bf005ad69c37d425db33e805e1ed80dca0b139d0",
+    "util/so101_mpcc_stroke.py": "e1fc6fecf5fe23fa36388111d5c92bc388d7c5390733cb3bebf25682451660f9"
+  }
+}
