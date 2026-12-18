@@ -9,3 +9,11 @@ rl/checkpoints/**/exported/
 results/eval_v4/*/*.csv
 !results/eval_v4/*/*_episodes.csv
 !results/eval_v4/summary/*.csv
+
+# final-report runs (eval/run_final.py): same rule as eval_v4, except the S1 per-step logs behind the report's
+# trace figure, which are small and kept
+results/eval_final/*/*.csv
+!results/eval_final/*/*_episodes.csv
+!results/eval_final/summary/*.csv
+!results/eval_final/s1_traces/*.csv
+results/eval_final/s1_traces/*_post.csv

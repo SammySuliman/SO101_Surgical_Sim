@@ -1,0 +1,17 @@
+{
+  "name": "a0.5_t6",
+  "description": "S4 sweep: the E6 motion scaled by 0.5, starting 6 s into the stroke",
+  "translation_m": [
+    0.00075,
+    -0.00075,
+    0.00025
+  ],
+  "rotation_axis": [
+    0.0,
+    0.0,
+    1.0
+  ],
+  "rotation_deg": 1.0,
+  "onset_s": 6.0,
+  "duration_s": 1.0
+}

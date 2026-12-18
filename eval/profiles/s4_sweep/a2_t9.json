@@ -1,0 +1,17 @@
+{
+  "name": "a2_t9",
+  "description": "S4 sweep: the E6 motion scaled by 2, starting 9 s into the stroke",
+  "translation_m": [
+    0.003,
+    -0.003,
+    0.001
+  ],
+  "rotation_axis": [
+    0.0,
+    0.0,
+    1.0
+  ],
+  "rotation_deg": 4.0,
+  "onset_s": 9.0,
+  "duration_s": 1.0
+}

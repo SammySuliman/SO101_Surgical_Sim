@@ -44,7 +44,9 @@ def parse(argv=None):
     p.add_argument("--strokes", type=int, nargs="+", default=[1, 2])
     p.add_argument("--starts", default=None, help="S2 start ids a:b (default all in the start file)")
     p.add_argument("--repeats", type=int, default=1, help="episodes per start (determinism check)")
-    p.add_argument("--hand-motion", type=Path, default=HERE / "profiles" / "s4_hand_motion.json")
+    p.add_argument("--hand-motion", type=Path, nargs="+", default=[HERE / "profiles" / "s4_hand_motion.json"],
+                   help="S4 hand-motion profile(s). With several, each profile is one episode per stroke, logged "
+                        "with start id = the profile's name (the S4 sweep); with one, start id 'exact' as before")
     p.add_argument("--physics-hz", type=float, default=100.0)
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--notes", default="")
@@ -388,7 +390,7 @@ def run_steps(args, app=None, *, stage=None, edit_layer=None, cleanup=None, path
         if args.policy is None or not args.policy.is_file():
             raise SystemExit("--policy <exported policy.pt> is required for --controller ppo")
 
-    motion = HandMotion.load(args.hand_motion) if args.scenario == "S4" else None
+    motions = [HandMotion.load(f) for f in args.hand_motion] if args.scenario == "S4" else []
     starts_file = HERE / "starts" / f"{shape}_s2.npz"
     meta_row = {"controller": args.controller_name or (args.controller + ("_safe" if args.safety else "")
                 + ("_track" if args.controller == "mpcc" and args.mpcc_hand_motion == "track" else "")),
@@ -400,7 +402,7 @@ def run_steps(args, app=None, *, stage=None, edit_layer=None, cleanup=None, path
         cleanup.callback(logger.close)
     view = Viewer(app, args, hand_to_world0, strokes) if show else None
     run_info = dict(vars(args), shape=shape, physics_dt=dt, policy=str(args.policy) if args.policy else None,
-                    out=str(args.out), hand_motion=str(args.hand_motion) if motion else None)
+                    out=str(args.out), hand_motion=[str(f) for f in args.hand_motion] if motions else None)
     if path_file is not None:
         run_info["prepared_path"] = str(path_file)
     run_info.pop("hand_motion_obj", None)
@@ -463,9 +465,11 @@ def run_steps(args, app=None, *, stage=None, edit_layer=None, cleanup=None, path
             data = np.load(starts_file)
             all_starts = data["joints"][stroke_no - 1]
             a, b = (0, len(all_starts)) if args.starts is None else (int(x) for x in args.starts.split(":"))
-            start_list = [(str(i), all_starts[i]) for i in range(a, min(b, len(all_starts)))]
+            start_list = [(str(i), all_starts[i], None) for i in range(a, min(b, len(all_starts)))]
+        elif motions:  # S4: one episode per hand-motion profile, from the exact start
+            start_list = [("exact" if len(motions) == 1 else m.name, path.joints[0], m) for m in motions]
         else:
-            start_list = [("exact", path.joints[0])]
+            start_list = [("exact", path.joints[0], None)]
         controller = None
         if args.controller == "mpcc":
             from so101_mpcc_stroke import OpenStroke, StrokeMPCC
@@ -508,7 +512,7 @@ def run_steps(args, app=None, *, stage=None, edit_layer=None, cleanup=None, path
         else:
             controller = PPOController(args.policy, tracker, dt, scale=args.action_scale, safety=args.safety,
                                        urdf_model=urdf, joint_limits=model.joint_limits_rad)
-        for start_id, q_start in start_list:
+        for start_id, q_start, motion in start_list:
             for repeat in range(args.repeats):
                 sid = start_id if args.repeats == 1 else f"{start_id}.{repeat}"
                 # --- reset (shared) ---
