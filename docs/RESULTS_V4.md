@@ -55,6 +55,30 @@ MPCC S2 Depth A was 45.9 % strict / 99.4 % after 0.5 s at 0.078 mm RMS, and MPCC
   ppo_safe at Depth A.
 - Compute per control step: see S5 (MPCC 26-28 ms mean, PPO 0.13-0.21 ms on a quiet machine).
 
+## Unseen shape with perturbed starts (group `unseen_s2`; 64 starts x 2 strokes = 128 episodes per row)
+
+S2 on the held-out shape `mix_c` (never seen in PPO training), next to S2 on the training path with the same 64
+start ids per stroke (`results/eval_v4/summary/table_unseen.md`).
+
+| Controller | Depth | Strict %: training path -> mix_c | After 0.5 s % | RMS contour mm | Max tip depth mm |
+|---|---|---|---|---|---|
+| mpcc | A | 10.9 -> 18.8 | 39.8 -> 43.0 | 0.093 -> 0.077 | 0.316 -> 0.281 |
+| ppo | A | 42.2 -> **3.1** | 100 -> **5.5** | 0.414 -> 0.389 | 0.174 -> 0.232 |
+| ppo_safe | A | 0 -> 0 | 0 -> 0 | 8.89 -> 2.83 | 2.197 -> 0.863 |
+| ppo_safetrained | A | 91.4 -> **82.0** | 100 -> 85.2 | 0.499 -> 0.405 | 0.117 -> 0.138 |
+| mpcc | B | 95.3 -> 100 | 95.3 -> 100 | 0.320 -> 0.170 | 1.364 -> 1.302 |
+| ppo | B | 100 -> 100 | 100 -> 100 | 0.501 -> 0.468 | 1.365 -> 1.352 |
+| ppo_safe | B | 100 -> 50.0 | 100 -> 50.0 | 0.492 -> 0.517 | 1.302 -> 1.281 |
+| ppo_safetrained | B | 100 -> 100 | 100 -> 100 | 0.472 -> 0.380 | 1.278 -> 1.222 |
+
+- "Unseen" applies to PPO only: MPCC gets the planner's reference for every shape, `mix_c` included, so for MPCC
+  this is S2 on another planned path (it does as well or slightly better there).
+- Depth A on the unseen shape: the filter-trained PPO keeps 82 % strict (stroke 1: 95 %, stroke 2: 69 %); plain PPO
+  drops to 3 % (it goes past the 0.094 mm cap on stroke 2 in every episode); MPCC 19 % (stroke 1: 38 %, stroke 2: 0 %).
+- Depth B: MPCC, ppo and ppo_safetrained 100 %. ppo_safe fails every stroke-2 episode on the contour limit
+  (max contour error 3.8 mm > 3 mm), so the test-time-only filter is again the weak variant.
+- On `mix_c`, PPO's worst |bevel| rises to 11.7-13.4 deg (above the 10 deg limit) on stroke 2; MPCC stays under 8 deg.
+
 ## Tissue ablation (S1, S3 and 16 S2 starts per stroke = 36 episodes per cell; strict %)
 
 f10 = the main runs on the same episodes. `noff` = MPCC without its tissue feed-forward.
